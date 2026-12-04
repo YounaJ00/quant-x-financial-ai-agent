@@ -22,3 +22,6 @@ backend/.gradle/
 data/
 logs/
 *.db
+
+# 편집기
+.vscode/
