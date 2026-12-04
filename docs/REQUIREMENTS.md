@@ -11,7 +11,7 @@
 
 | 역할             | 권한                                                    | 비고              |
 | -------------- | ----------------------------------------------------- | --------------- |
-| Junior Analyst | RAG_READ, MARKET_DATA_READ, ACCOUNT_READ, REPORT_READ | 보고서 저장·결재 불가    |
+| Junior Analyst | RAG_READ, MARKET_DATA_READ, REPORT_READ                | 보고서 저장·결재 불가    |
 | Senior Manager | Junior Analyst 권한 전체 + REPORT_WRITE, ADMIN            | 모든 권한 + HITL 결재 |
 
 
