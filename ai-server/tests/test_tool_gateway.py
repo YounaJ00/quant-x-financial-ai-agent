@@ -1,18 +1,25 @@
 import pytest
 
 from app.tools.gateway import (
+    KillSwitchActiveError,
     ScopeViolationError,
     ToolCallOutcome,
     ToolGateway,
     ToolNotFoundError,
     ToolSpec,
 )
+from app.tools.kill_switch import KillSwitch
 from app.tools.registry import create_tool_gateway
 
 
 @pytest.fixture
-def gateway() -> ToolGateway:
-    return create_tool_gateway()
+def kill_switch() -> KillSwitch:
+    return KillSwitch(is_active=False)
+
+
+@pytest.fixture
+def gateway(kill_switch: KillSwitch) -> ToolGateway:
+    return create_tool_gateway(kill_switch)
 
 
 def last_outcome(gateway: ToolGateway) -> ToolCallOutcome:
@@ -47,6 +54,15 @@ def test_order_tool_does_not_exist_for_any_agent(gateway):
     assert last_outcome(gateway) is ToolCallOutcome.TOOL_NOT_FOUND
 
 
+def test_kill_switch_blocks_every_call_before_scope_check(gateway, kill_switch):
+    kill_switch.activate()
+
+    with pytest.raises(KillSwitchActiveError):
+        gateway.invoke("search_stock", {"query": "삼성"}, agent_id="market-analyst-agent", user_id="analyst_001")
+
+    assert last_outcome(gateway) is ToolCallOutcome.KILL_SWITCH_BLOCKED
+
+
 def test_audit_record_keeps_param_names_but_not_values(gateway):
     gateway.invoke("search_stock", {"query": "주민번호 900101-1234567"}, agent_id="market-analyst-agent", user_id="u")
 
@@ -55,11 +71,11 @@ def test_audit_record_keeps_param_names_but_not_values(gateway):
     assert "900101" not in str(record)
 
 
-def test_failing_tool_is_audited_as_error():
+def test_failing_tool_is_audited_as_error(kill_switch):
     def broken_tool() -> None:
         raise RuntimeError("boom")
 
-    gateway = ToolGateway()
+    gateway = ToolGateway(kill_switch)
     gateway.register(ToolSpec("broken", broken_tool, frozenset(), "실패하는 Tool"))
 
     with pytest.raises(RuntimeError):

@@ -1,6 +1,7 @@
 import os
 
 os.environ["AI_SERVER_API_KEY"] = "test-internal-key"
+os.environ["KILL_SWITCH_ENABLED"] = "false"
 
 from fastapi.testclient import TestClient  # noqa: E402
 

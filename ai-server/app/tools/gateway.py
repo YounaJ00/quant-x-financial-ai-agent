@@ -8,6 +8,7 @@ from enum import Enum
 from typing import Any
 
 from .agent_scopes import find_agent_scopes
+from .kill_switch import KillSwitch
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,7 @@ class ToolCallOutcome(str, Enum):
     TOOL_ERROR = "TOOL_ERROR"
     TOOL_NOT_FOUND = "TOOL_NOT_FOUND"
     SCOPE_VIOLATION = "SCOPE_VIOLATION"
+    KILL_SWITCH_BLOCKED = "KILL_SWITCH_BLOCKED"
 
 
 class ToolNotFoundError(Exception):
@@ -26,6 +28,10 @@ class ToolNotFoundError(Exception):
 
 
 class ScopeViolationError(Exception):
+    pass
+
+
+class KillSwitchActiveError(Exception):
     pass
 
 
@@ -51,9 +57,10 @@ class ToolCallRecord:
 
 
 class ToolGateway:
-    """Agent가 Tool을 부르는 유일한 입구다. 검사 순서는 Tool 존재 → scope이고, 모든 결과를 감사 기록으로 남긴다."""
+    """Agent가 Tool을 부르는 유일한 입구다. 검사 순서는 Kill Switch → Tool 존재 → scope이고, 모든 결과를 감사 기록으로 남긴다."""
 
-    def __init__(self) -> None:
+    def __init__(self, kill_switch: KillSwitch) -> None:
+        self._kill_switch = kill_switch
         self._tools: dict[str, ToolSpec] = {}
         self._audit_records: deque[ToolCallRecord] = deque(maxlen=MAX_AUDIT_RECORDS)
 
@@ -70,6 +77,10 @@ class ToolGateway:
         # 감사 기록에는 인자 값 대신 이름만 남긴다. 값에 개인정보가 섞일 수 있어서다.
         def record(outcome: ToolCallOutcome, **details: Any) -> None:
             self._record(ToolCallRecord(tool_name, agent_id, user_id, outcome, sorted(params), **details))
+
+        if self._kill_switch.is_active:
+            record(ToolCallOutcome.KILL_SWITCH_BLOCKED)
+            raise KillSwitchActiveError()
 
         spec = self._tools.get(tool_name)
         if spec is None:
