@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from pydantic import BaseModel, ConfigDict
+
 
 @dataclass(frozen=True)
 class StockInfo:
@@ -24,6 +26,13 @@ STOCK_MASTER: dict[str, StockInfo] = {
 }
 
 MAX_SEARCH_RESULTS = 10
+
+
+class StockSearchParams(BaseModel):
+    # 모르는 인자를 조용히 버리지 않는다. Agent가 이름을 틀리면 틀렸다고 알려야 한다.
+    model_config = ConfigDict(extra="forbid")
+
+    query: str
 
 
 def search_stock(query: str) -> list[dict[str, str]]:

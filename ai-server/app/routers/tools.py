@@ -4,6 +4,7 @@ from fastapi import APIRouter, Body, Header, HTTPException, Request
 from pydantic import JsonValue
 
 from ..tools.gateway import (
+    InvalidToolParamsError,
     KillSwitchActiveError,
     ScopeViolationError,
     ToolCallRecord,
@@ -49,6 +50,9 @@ def invoke_tool(
         raise HTTPException(status_code=404, detail="TOOL_NOT_FOUND") from None
     except ScopeViolationError:
         raise HTTPException(status_code=403, detail="SCOPE_VIOLATION") from None
+    except InvalidToolParamsError:
+        # 검증 오류 상세에는 입력 값이 담겨 개인정보가 섞일 수 있어 코드만 돌려준다.
+        raise HTTPException(status_code=422, detail="INVALID_PARAMS") from None
     return {"result": result}
 
 

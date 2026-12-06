@@ -1,6 +1,8 @@
 import pytest
+from pydantic import BaseModel, JsonValue
 
 from app.tools.gateway import (
+    InvalidToolParamsError,
     KillSwitchActiveError,
     ScopeViolationError,
     ToolCallOutcome,
@@ -92,17 +94,33 @@ def test_audit_record_keeps_param_names_but_not_values(gateway: ToolGateway) -> 
     assert "900101" not in str(record)
 
 
+class NoParams(BaseModel):
+    pass
+
+
 def test_failing_tool_is_audited_as_error(kill_switch: KillSwitch) -> None:
     def broken_tool() -> None:
         raise RuntimeError("boom")
 
     gateway = ToolGateway(kill_switch)
-    gateway.register(ToolSpec("broken", broken_tool, frozenset(), "실패하는 Tool"))
+    gateway.register(ToolSpec("broken", broken_tool, frozenset(), "실패하는 Tool", NoParams))
 
     with pytest.raises(RuntimeError):
         gateway.invoke("broken", {}, agent_id="manager-agent", user_id="u")
 
     assert last_outcome(gateway) is ToolCallOutcome.TOOL_ERROR
+
+
+@pytest.mark.parametrize("params", [{"keyword": "삼성"}, {"query": 123}, {}])
+def test_invalid_params_are_rejected_before_execution(
+    gateway: ToolGateway, params: dict[str, JsonValue]
+) -> None:
+    with pytest.raises(InvalidToolParamsError):
+        gateway.invoke(
+            "search_stock", params, agent_id="market-analyst-agent", user_id="analyst_001"
+        )
+
+    assert last_outcome(gateway) is ToolCallOutcome.INVALID_PARAMS
 
 
 def test_no_agent_holds_account_or_order_scope() -> None:

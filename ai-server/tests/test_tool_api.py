@@ -24,6 +24,15 @@ def test_status_codes_by_outcome() -> None:
     assert invoke("place_order", "manager-agent").status_code == 404
 
 
+def test_invalid_params_return_422_without_input_values() -> None:
+    headers = {**KEY, "X-Agent-Id": "market-analyst-agent"}
+
+    response = client.post("/ai/tools/search_stock/invoke", json={"query": 900101}, headers=headers)
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "INVALID_PARAMS"}
+
+
 def test_scope_header_from_caller_is_ignored() -> None:
     response = invoke("search_stock", "research-agent", **{"X-User-Scopes": "STOCK_MASTER_READ"})
 

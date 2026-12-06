@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue, ValidationError
 
 from .agent_scopes import find_agent_scopes
 from .kill_switch import KillSwitch
@@ -20,6 +20,7 @@ class ToolCallOutcome(StrEnum):
     SUCCESS = "SUCCESS"
     TOOL_ERROR = "TOOL_ERROR"
     TOOL_NOT_FOUND = "TOOL_NOT_FOUND"
+    INVALID_PARAMS = "INVALID_PARAMS"
     SCOPE_VIOLATION = "SCOPE_VIOLATION"
     KILL_SWITCH_BLOCKED = "KILL_SWITCH_BLOCKED"
 
@@ -29,6 +30,10 @@ class ToolNotFoundError(Exception):
 
 
 class ScopeViolationError(Exception):
+    pass
+
+
+class InvalidToolParamsError(Exception):
     pass
 
 
@@ -42,6 +47,7 @@ class ToolSpec:
     func: Callable[..., object]
     required_scopes: frozenset[str]
     description: str
+    params_model: type[BaseModel]
 
 
 @dataclass(frozen=True)
@@ -60,7 +66,7 @@ class ToolCallRecord:
 class ToolGateway:
     """Agent가 Tool을 부르는 유일한 입구다.
 
-    검사 순서는 Kill Switch → Tool 존재 → scope이고, 모든 결과를 감사 기록으로 남긴다.
+    검사 순서는 Kill Switch → Tool 존재 → scope → 인자이고, 모든 결과를 감사 기록으로 남긴다.
     """
 
     def __init__(self, kill_switch: KillSwitch) -> None:
@@ -110,9 +116,16 @@ class ToolGateway:
             record(ToolCallOutcome.SCOPE_VIOLATION, missing_scopes=missing_scopes)
             raise ScopeViolationError(missing_scopes)
 
+        # 인자 검사는 scope 다음이다. 권한 없는 Agent에게 Tool의 인자 모양을 알려 주지 않는다.
+        try:
+            validated_params = spec.params_model.model_validate(params)
+        except ValidationError:
+            record(ToolCallOutcome.INVALID_PARAMS)
+            raise InvalidToolParamsError(tool_name) from None
+
         started_at = time.monotonic()
         try:
-            result = spec.func(**params)
+            result = spec.func(**validated_params.model_dump())
         except Exception:
             record(ToolCallOutcome.TOOL_ERROR, duration_ms=_elapsed_ms(started_at))
             raise
