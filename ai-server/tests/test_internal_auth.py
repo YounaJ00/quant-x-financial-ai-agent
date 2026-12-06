@@ -17,6 +17,11 @@ def test_health_is_public() -> None:
     assert response.json() == {"status": "healthy"}
 
 
+def test_api_docs_are_not_public() -> None:
+    assert client.get("/openapi.json").status_code == 401
+    assert client.get("/docs").status_code == 401
+
+
 def test_request_without_key_is_rejected_before_routing() -> None:
     response = client.get("/ai/unknown")
 

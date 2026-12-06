@@ -7,7 +7,7 @@ from starlette.responses import Response
 from starlette.types import ASGIApp
 
 INTERNAL_KEY_HEADER = "X-Internal-API-Key"
-PUBLIC_PATHS = {"/ai/health", "/docs", "/openapi.json"}
+PUBLIC_PATHS = {"/ai/health"}
 
 
 class InternalApiKeyMiddleware(BaseHTTPMiddleware):
