@@ -20,14 +20,16 @@ def client() -> Iterator[TestClient]:
         yield test_client
 
 
-def submit_pending_order(client: TestClient, account_id: str = "acc-003") -> str:
+def submit_pending_order(
+    client: TestClient, account_id: str = "acc-003", quantity: int = 10
+) -> str:
     response = client.post(
         "/core/orders",
         json={
             "accountId": account_id,
             "ticker": "005930",
             "side": "BUY",
-            "quantity": 10,
+            "quantity": quantity,
             "price": 70_000,
             "submittedBy": "senior_001",
         },
@@ -133,6 +135,41 @@ def test_overdue_order_expires_instead_of_executing(client: TestClient) -> None:
             "SELECT status FROM mock_orders WHERE order_id = ?", (order_id,)
         ).fetchone()
     assert stored["status"] == "EXPIRED"
+
+
+def read_stored_status(order_id: str) -> str:
+    with closing(connect()) as connection:
+        stored = connection.execute(
+            "SELECT status FROM mock_orders WHERE order_id = ?", (order_id,)
+        ).fetchone()
+    status: str = stored["status"]
+    return status
+
+
+def test_approval_rechecks_balance_spent_by_earlier_execution(client: TestClient) -> None:
+    # acc-006의 주문 가능 금액은 1,200만 원이다. 700만 원짜리 두 건은 각각 접수를 통과한다.
+    first_order_id = submit_pending_order(client, "acc-006", quantity=100)
+    second_order_id = submit_pending_order(client, "acc-006", quantity=100)
+    approve(client, first_order_id)
+
+    response = approve(client, second_order_id)
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["error"] == "INSUFFICIENT_BALANCE"
+    assert read_stored_status(second_order_id) == "PENDING"
+    assert read_available_krw(client, "acc-006") == 5_000_000
+
+
+def test_order_on_account_closed_after_submission_is_not_executed(client: TestClient) -> None:
+    order_id = submit_pending_order(client, "acc-007")
+    with closing(connect()) as connection, connection:
+        connection.execute("UPDATE mock_accounts SET active = 0 WHERE account_id = 'acc-007'")
+
+    response = approve(client, order_id)
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["error"] == "ACCOUNT_INACTIVE"
+    assert read_stored_status(order_id) == "PENDING"
 
 
 def test_unknown_order_is_not_found(client: TestClient) -> None:

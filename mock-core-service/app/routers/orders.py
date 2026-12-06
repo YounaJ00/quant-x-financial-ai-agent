@@ -34,9 +34,7 @@ def submit_order(
     try:
         order = create_order(connection, request, idempotency_key)
     except OrderConflictError as error:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, {"error": error.code, **error.details}
-        ) from error
+        raise to_order_conflict_exception(error) from error
     # 같은 키로 다시 들어온 요청은 새로 만든 게 아니라서 201이 아니라 200이다.
     if order.is_duplicate:
         response.status_code = status.HTTP_200_OK
@@ -51,6 +49,8 @@ def approve(
         return approve_order(connection, order_id, request.decided_by)
     except InvalidTransitionError as error:
         raise to_conflict_exception(error) from error
+    except OrderConflictError as error:
+        raise to_order_conflict_exception(error) from error
 
 
 @router.post("/{order_id}/reject", dependencies=[Depends(require_system_key)])
@@ -68,3 +68,7 @@ def to_conflict_exception(error: InvalidTransitionError) -> HTTPException:
         status.HTTP_409_CONFLICT,
         {"error": "INVALID_TRANSITION", "fromStatus": error.current, "toStatus": error.target},
     )
+
+
+def to_order_conflict_exception(error: OrderConflictError) -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, {"error": error.code, **error.details})
