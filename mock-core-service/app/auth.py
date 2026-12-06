@@ -16,3 +16,15 @@ def require_read_key(x_internal_api_key: str | None = Header(default=None)) -> N
     """조회 API용. AI 서버(Tool Gateway)가 가진 키다."""
     if not matches(x_internal_api_key, settings.mock_core_api_key):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or missing X-Internal-API-Key")
+
+
+def require_system_key(
+    x_system_key: str | None = Header(default=None),
+    x_internal_api_key: str | None = Header(default=None),
+) -> None:
+    """주문 접수·결재 API용. 사람이 승인한 뒤 Spring Boot만 가진 키로 부른다."""
+    if matches(x_system_key, settings.mock_core_system_key):
+        return
+    if matches(x_internal_api_key, settings.mock_core_api_key):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Read-only key cannot write")
+    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or missing X-System-Key")

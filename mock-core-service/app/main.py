@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.db import init_db
-from app.routers import accounts, health
+from app.routers import accounts, health, orders
 
 logging.basicConfig(level=logging.INFO)
 
@@ -21,3 +21,4 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
 app = FastAPI(title="quantx-mock-core-service", version="0.1.0", lifespan=lifespan)
 app.include_router(health.router)
 app.include_router(accounts.router)
+app.include_router(orders.router)
