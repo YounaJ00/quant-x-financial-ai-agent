@@ -26,7 +26,7 @@ def read_account(account_id: str, connection: DbConnection) -> AccountResponse:
         holder_name_masked=account["holder_name_masked"],
         type=account["type"],
         opened_at=account["opened_at"],
-        active=bool(account["active"]),
+        is_active=bool(account["active"]),
     )
 
 

@@ -43,3 +43,9 @@ def test_account_response_is_masked(client: TestClient) -> None:
     response = client.get("/core/accounts/acc-001", headers={"X-Internal-API-Key": READ_KEY})
 
     assert response.json()["accountNumberMasked"] == "110-***-456789"
+
+
+def test_account_status_is_exposed_as_is_active(client: TestClient) -> None:
+    response = client.get("/core/accounts/acc-010", headers={"X-Internal-API-Key": READ_KEY})
+
+    assert response.json()["isActive"] is False

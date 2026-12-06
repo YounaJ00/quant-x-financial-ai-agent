@@ -15,7 +15,7 @@ class AccountResponse(CamelCaseModel):
     holder_name_masked: str
     type: str
     opened_at: str
-    active: bool
+    is_active: bool
 
 
 class BalanceResponse(CamelCaseModel):
