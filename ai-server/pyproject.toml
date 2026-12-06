@@ -12,8 +12,22 @@ dependencies = [
 dev = [
     "pytest",
     "httpx2",
+    "mypy",
+    "ruff",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+strict = true
+# __init__.py 없이 폴더를 패키지로 쓰므로 app/, tests/를 기준 경로로 잡는다.
+explicit_package_bases = true
+plugins = ["pydantic.mypy"]
