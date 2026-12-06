@@ -128,6 +128,11 @@ def test_overdue_order_expires_instead_of_executing(client: TestClient) -> None:
 
     assert response.status_code == 409
     assert response.json()["detail"]["fromStatus"] == "EXPIRED"
+    with closing(connect()) as connection:
+        stored = connection.execute(
+            "SELECT status FROM mock_orders WHERE order_id = ?", (order_id,)
+        ).fetchone()
+    assert stored["status"] == "EXPIRED"
 
 
 def test_unknown_order_is_not_found(client: TestClient) -> None:

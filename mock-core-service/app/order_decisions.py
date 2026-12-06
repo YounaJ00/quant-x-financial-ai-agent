@@ -9,9 +9,9 @@ from app.schemas import OrderResponse
 
 def approve_order(connection: sqlite3.Connection, order_id: str, decided_by: str) -> OrderResponse:
     """결재 대기 주문을 체결하고 체결 금액만큼 주문 가능 금액을 바꾼다."""
+    expire_overdue_orders(connection)
     connection.execute("BEGIN IMMEDIATE")
     with connection:
-        expire_overdue_orders(connection)
         order = find_order(connection, order_id)
         transition(OrderStatus(order["status"]), OrderStatus.EXECUTED)
         execute_order(connection, order, decided_by)
@@ -21,9 +21,9 @@ def approve_order(connection: sqlite3.Connection, order_id: str, decided_by: str
 def reject_order(
     connection: sqlite3.Connection, order_id: str, decided_by: str, reason: str
 ) -> OrderResponse:
+    expire_overdue_orders(connection)
     connection.execute("BEGIN IMMEDIATE")
     with connection:
-        expire_overdue_orders(connection)
         order = find_order(connection, order_id)
         transition(OrderStatus(order["status"]), OrderStatus.REJECTED)
         connection.execute(
@@ -63,7 +63,10 @@ def expire_overdue_orders(connection: sqlite3.Connection) -> None:
     스케줄러 대신 결재 직전에 돌린다. 서비스가 꺼져 있던 동안에도 시간은 흐르므로
     만료는 검사가 언제 돌았는지가 아니라 시한을 넘겼는지로 정해야 한다.
     """
-    connection.execute(
-        "UPDATE mock_orders SET status = ? WHERE status = ? AND decision_required_by < ?",
-        (OrderStatus.EXPIRED, OrderStatus.PENDING, datetime.now(UTC).isoformat()),
-    )
+    # 뒤이은 결재가 거절돼 그 트랜잭션이 되돌아가도 만료는 남아야 하므로 따로 커밋한다.
+    connection.execute("BEGIN IMMEDIATE")
+    with connection:
+        connection.execute(
+            "UPDATE mock_orders SET status = ? WHERE status = ? AND decision_required_by < ?",
+            (OrderStatus.EXPIRED, OrderStatus.PENDING, datetime.now(UTC).isoformat()),
+        )
