@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.db import init_db
-from app.routers import health
+from app.routers import accounts, health
 
 logging.basicConfig(level=logging.INFO)
 
@@ -20,3 +20,4 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
 # 키 분리와 네트워크 경계가 실제로 생기지 않는다.
 app = FastAPI(title="quantx-mock-core-service", version="0.1.0", lifespan=lifespan)
 app.include_router(health.router)
+app.include_router(accounts.router)
