@@ -10,6 +10,7 @@ from app.tools.gateway import (
 )
 from app.tools.kill_switch import KillSwitch
 from app.tools.registry import create_tool_gateway
+from app.tools.stock_master import search_stock
 
 
 @pytest.fixture
@@ -31,7 +32,7 @@ def test_agent_with_scope_can_call_tool(gateway: ToolGateway) -> None:
         "search_stock", {"query": "삼성"}, agent_id="market-analyst-agent", user_id="analyst_001"
     )
 
-    assert result[0]["ticker"] == "005930"
+    assert result == search_stock("삼성")
     assert last_outcome(gateway) is ToolCallOutcome.SUCCESS
 
 

@@ -2,10 +2,11 @@ import logging
 import time
 import uuid
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+
+from pydantic import JsonValue
 
 from .agent_scopes import find_agent_scopes
 from .kill_switch import KillSwitch
@@ -38,7 +39,7 @@ class KillSwitchActiveError(Exception):
 @dataclass(frozen=True)
 class ToolSpec:
     name: str
-    func: Callable[..., Any]
+    func: Callable[..., object]
     required_scopes: frozenset[str]
     description: str
 
@@ -76,11 +77,23 @@ class ToolGateway:
         agent_scopes = find_agent_scopes(agent_id)
         return [spec for spec in self._tools.values() if spec.required_scopes <= agent_scopes]
 
-    def invoke(self, tool_name: str, params: dict[str, Any], *, agent_id: str, user_id: str) -> Any:
+    def invoke(
+        self, tool_name: str, params: dict[str, JsonValue], *, agent_id: str, user_id: str
+    ) -> object:
         # 감사 기록에는 인자 값 대신 이름만 남긴다. 값에 개인정보가 섞일 수 있어서다.
-        def record(outcome: ToolCallOutcome, **details: Any) -> None:
+        def record(
+            outcome: ToolCallOutcome, *, duration_ms: int = 0, missing_scopes: Sequence[str] = ()
+        ) -> None:
             self._record(
-                ToolCallRecord(tool_name, agent_id, user_id, outcome, sorted(params), **details)
+                ToolCallRecord(
+                    tool_name,
+                    agent_id,
+                    user_id,
+                    outcome,
+                    sorted(params),
+                    duration_ms=duration_ms,
+                    missing_scopes=list(missing_scopes),
+                )
             )
 
         if self._kill_switch.is_active:

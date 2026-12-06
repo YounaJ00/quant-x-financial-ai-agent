@@ -1,11 +1,12 @@
-from dataclasses import asdict
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Body, Header, HTTPException, Request
+from pydantic import JsonValue
 
 from ..tools.gateway import (
     KillSwitchActiveError,
     ScopeViolationError,
+    ToolCallRecord,
     ToolGateway,
     ToolNotFoundError,
 )
@@ -19,7 +20,7 @@ def _gateway(request: Request) -> ToolGateway:
 
 
 @router.get("")
-def list_tools(request: Request, x_agent_id: str = Header()) -> list[dict[str, Any]]:
+def list_tools(request: Request, x_agent_id: str = Header()) -> list[dict[str, str | list[str]]]:
     return [
         {
             "name": spec.name,
@@ -36,10 +37,10 @@ def list_tools(request: Request, x_agent_id: str = Header()) -> list[dict[str, A
 def invoke_tool(
     tool_name: str,
     request: Request,
-    params: Annotated[dict[str, Any], Body()],
+    params: Annotated[dict[str, JsonValue], Body()],
     x_agent_id: str = Header(),
     x_user_id: str = Header(),
-) -> dict[str, Any]:
+) -> dict[str, object]:
     try:
         result = _gateway(request).invoke(tool_name, params, agent_id=x_agent_id, user_id=x_user_id)
     except KillSwitchActiveError:
@@ -52,5 +53,5 @@ def invoke_tool(
 
 
 @router.get("/calls/recent")
-def recent_calls(request: Request, limit: int = 50) -> list[dict[str, Any]]:
-    return [asdict(record) for record in _gateway(request).recent_records(limit)]
+def recent_calls(request: Request, limit: int = 50) -> list[ToolCallRecord]:
+    return _gateway(request).recent_records(limit)
