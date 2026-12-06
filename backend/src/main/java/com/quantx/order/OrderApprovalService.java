@@ -1,0 +1,99 @@
+package com.quantx.order;
+
+import com.quantx.common.ApiException;
+import com.quantx.common.ErrorCode;
+import com.quantx.core.MockCoreOrderClient;
+import com.quantx.core.dto.CoreOrderResponse;
+import com.quantx.core.dto.CoreOrderSubmitRequest;
+import com.quantx.order.dto.OrderApprovalResponse;
+import com.quantx.order.dto.OrderSubmitRequest;
+import com.quantx.user.User;
+import com.quantx.user.UserRepository;
+import com.quantx.user.UserRole;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 사람이 결재하는 주문 흐름이다. 주문은 낼 때와 승인할 때 두 번 사람 손을 거친다.
+ * AI 에이전트는 사용자 JWT가 없어 이 서비스에 닿을 수 없다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class OrderApprovalService {
+
+    private final MockCoreOrderClient mockCoreOrderClient;
+    private final OrderApprovalRepository orderApprovalRepository;
+    private final UserRepository userRepository;
+
+    @Transactional
+    public OrderApprovalResponse submitOrder(String userId, OrderSubmitRequest request) {
+        validateActiveSeniorManager(userId);
+        // 멱등성 키는 서버가 만든다. 화면이 만들면 재전송할 때 새 키가 붙기 쉽다.
+        String idempotencyKey = UUID.randomUUID().toString();
+        CoreOrderSubmitRequest coreRequest = new CoreOrderSubmitRequest(
+                request.accountId(),
+                request.ticker(),
+                request.side(),
+                request.quantity(),
+                request.price(),
+                userId,
+                request.researchReportId());
+        CoreOrderResponse coreOrder = mockCoreOrderClient.submitOrder(coreRequest, idempotencyKey);
+
+        OrderApproval approval = orderApprovalRepository.save(new OrderApproval(
+                coreOrder.orderId(),
+                request.researchReportId(),
+                coreOrder.accountId(),
+                coreOrder.ticker(),
+                coreOrder.side(),
+                coreOrder.quantity(),
+                coreOrder.price(),
+                coreOrder.estimatedAmountKrw(),
+                userId,
+                OrderStatus.fromCode(coreOrder.status())));
+        log.info("order_submitted user={} order={} amount={}",
+                userId, coreOrder.orderId(), coreOrder.estimatedAmountKrw());
+        return OrderApprovalResponse.from(approval);
+    }
+
+    @Transactional
+    public OrderApprovalResponse approveOrder(String userId, String orderId, String comment) {
+        validateActiveSeniorManager(userId);
+        OrderApproval approval = findApproval(orderId);
+        // 원본인 Core가 체결된 뒤에 사내 기록을 고친다. 순서가 반대면 체결 안 된 주문이 화면에 체결로 보일 수 있다.
+        CoreOrderResponse coreOrder = mockCoreOrderClient.approveOrder(orderId, userId);
+        approval.recordDecision(OrderStatus.fromCode(coreOrder.status()), userId, comment);
+        log.info("order_approved user={} order={} status={}", userId, orderId, coreOrder.status());
+        return OrderApprovalResponse.from(approval);
+    }
+
+    @Transactional
+    public OrderApprovalResponse rejectOrder(String userId, String orderId, String reason) {
+        validateActiveSeniorManager(userId);
+        OrderApproval approval = findApproval(orderId);
+        CoreOrderResponse coreOrder = mockCoreOrderClient.rejectOrder(orderId, userId, reason);
+        approval.recordDecision(OrderStatus.fromCode(coreOrder.status()), userId, reason);
+        log.info("order_rejected user={} order={}", userId, orderId);
+        return OrderApprovalResponse.from(approval);
+    }
+
+    // 토큰은 발급 뒤 최대 60분 유효하다. 그사이 역할이 바뀌거나 계정이 막혔을 수 있어 결재 시점의 DB 값을 다시 본다.
+    private void validateActiveSeniorManager(String userId) {
+        boolean isActiveSeniorManager = userRepository.findByUserId(userId)
+                .filter(User::isActive)
+                .map(user -> user.getRole() == UserRole.SENIOR_MANAGER)
+                .orElse(false);
+        if (!isActiveSeniorManager) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "결재 권한이 없습니다");
+        }
+    }
+
+    private OrderApproval findApproval(String orderId) {
+        return orderApprovalRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "결재 건을 찾지 못했습니다"));
+    }
+}
