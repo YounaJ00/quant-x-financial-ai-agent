@@ -5,8 +5,15 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 
 from app.auth import require_system_key
 from app.db import get_connection
+from app.order_decisions import approve_order, reject_order
 from app.order_service import OrderConflictError, create_order
-from app.schemas import OrderCreateRequest, OrderResponse
+from app.order_status import InvalidTransitionError
+from app.schemas import (
+    OrderApprovalRequest,
+    OrderCreateRequest,
+    OrderRejectionRequest,
+    OrderResponse,
+)
 
 DbConnection = Annotated[sqlite3.Connection, Depends(get_connection)]
 
@@ -34,3 +41,30 @@ def submit_order(
     if order.is_duplicate:
         response.status_code = status.HTTP_200_OK
     return order
+
+
+@router.post("/{order_id}/approve", dependencies=[Depends(require_system_key)])
+def approve(
+    order_id: str, request: OrderApprovalRequest, connection: DbConnection
+) -> OrderResponse:
+    try:
+        return approve_order(connection, order_id, request.decided_by)
+    except InvalidTransitionError as error:
+        raise to_conflict_exception(error) from error
+
+
+@router.post("/{order_id}/reject", dependencies=[Depends(require_system_key)])
+def reject(
+    order_id: str, request: OrderRejectionRequest, connection: DbConnection
+) -> OrderResponse:
+    try:
+        return reject_order(connection, order_id, request.decided_by, request.reason)
+    except InvalidTransitionError as error:
+        raise to_conflict_exception(error) from error
+
+
+def to_conflict_exception(error: InvalidTransitionError) -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        {"error": "INVALID_TRANSITION", "fromStatus": error.current, "toStatus": error.target},
+    )

@@ -2,6 +2,8 @@ import sqlite3
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from fastapi import HTTPException, status
+
 from app.accounts import find_account
 from app.config import settings
 from app.order_status import OrderStatus
@@ -131,9 +133,11 @@ def find_order_by_idempotency_key(
 
 
 def find_order(connection: sqlite3.Connection, order_id: str) -> sqlite3.Row:
-    order: sqlite3.Row = connection.execute(
+    order: sqlite3.Row | None = connection.execute(
         "SELECT * FROM mock_orders WHERE order_id = ?", (order_id,)
     ).fetchone()
+    if order is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"order not found: {order_id}")
     return order
 
 

@@ -55,3 +55,13 @@ class OrderResponse(CamelCaseModel):
     created_at: str
     decision_required_by: str
     is_duplicate: bool = False
+
+
+class OrderApprovalRequest(CamelCaseModel):
+    decided_by: str
+
+
+class OrderRejectionRequest(CamelCaseModel):
+    decided_by: str
+    # 반려는 나중에 감사에서 이유를 물을 수 있어 사유를 비워 둘 수 없다.
+    reason: str = Field(min_length=1)
