@@ -26,14 +26,21 @@ STOCK_MASTER: dict[str, StockInfo] = {
 MAX_SEARCH_RESULTS = 10
 
 
-def search_stock(query: str) -> list[dict]:
+def search_stock(query: str) -> list[dict[str, str]]:
     keyword = query.strip()
     matched_stocks = [
         stock
         for stock in STOCK_MASTER.values()
-        if keyword == stock.ticker or keyword in stock.name_kr or keyword.lower() in stock.name_en.lower()
+        if keyword == stock.ticker
+        or keyword in stock.name_kr
+        or keyword.lower() in stock.name_en.lower()
     ]
     return [
-        {"ticker": stock.ticker, "nameKr": stock.name_kr, "market": stock.market, "sector": stock.sector}
+        {
+            "ticker": stock.ticker,
+            "nameKr": stock.name_kr,
+            "market": stock.market,
+            "sector": stock.sector,
+        }
         for stock in matched_stocks[:MAX_SEARCH_RESULTS]
     ]

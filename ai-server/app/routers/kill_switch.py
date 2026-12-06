@@ -6,7 +6,8 @@ router = APIRouter(prefix="/ai/kill-switch", tags=["kill-switch"])
 
 
 def _kill_switch(request: Request) -> KillSwitch:
-    return request.app.state.kill_switch
+    kill_switch: KillSwitch = request.app.state.kill_switch
+    return kill_switch
 
 
 @router.get("")

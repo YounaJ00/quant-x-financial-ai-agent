@@ -11,7 +11,7 @@ client = TestClient(app)
 KEY = {"X-Internal-API-Key": "test-internal-key"}
 
 
-def test_kill_switch_can_be_toggled_at_runtime():
+def test_kill_switch_can_be_toggled_at_runtime() -> None:
     try:
         assert client.post("/ai/kill-switch/activate", headers=KEY).json() == {"active": True}
         assert client.get("/ai/kill-switch", headers=KEY).json() == {"active": True}
@@ -21,5 +21,5 @@ def test_kill_switch_can_be_toggled_at_runtime():
     assert client.get("/ai/kill-switch", headers=KEY).json() == {"active": False}
 
 
-def test_kill_switch_requires_internal_key():
+def test_kill_switch_requires_internal_key() -> None:
     assert client.post("/ai/kill-switch/activate").status_code == 401

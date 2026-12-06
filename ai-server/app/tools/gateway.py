@@ -4,7 +4,7 @@ import uuid
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from .agent_scopes import find_agent_scopes
@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 MAX_AUDIT_RECORDS = 1000
 
 
-class ToolCallOutcome(str, Enum):
+class ToolCallOutcome(StrEnum):
     SUCCESS = "SUCCESS"
     TOOL_ERROR = "TOOL_ERROR"
     TOOL_NOT_FOUND = "TOOL_NOT_FOUND"
@@ -57,7 +57,10 @@ class ToolCallRecord:
 
 
 class ToolGateway:
-    """Agent가 Tool을 부르는 유일한 입구다. 검사 순서는 Kill Switch → Tool 존재 → scope이고, 모든 결과를 감사 기록으로 남긴다."""
+    """Agent가 Tool을 부르는 유일한 입구다.
+
+    검사 순서는 Kill Switch → Tool 존재 → scope이고, 모든 결과를 감사 기록으로 남긴다.
+    """
 
     def __init__(self, kill_switch: KillSwitch) -> None:
         self._kill_switch = kill_switch
@@ -76,7 +79,9 @@ class ToolGateway:
     def invoke(self, tool_name: str, params: dict[str, Any], *, agent_id: str, user_id: str) -> Any:
         # 감사 기록에는 인자 값 대신 이름만 남긴다. 값에 개인정보가 섞일 수 있어서다.
         def record(outcome: ToolCallOutcome, **details: Any) -> None:
-            self._record(ToolCallRecord(tool_name, agent_id, user_id, outcome, sorted(params), **details))
+            self._record(
+                ToolCallRecord(tool_name, agent_id, user_id, outcome, sorted(params), **details)
+            )
 
         if self._kill_switch.is_active:
             record(ToolCallOutcome.KILL_SWITCH_BLOCKED)
@@ -108,7 +113,11 @@ class ToolGateway:
         self._audit_records.append(record)
         logger.info(
             "tool_call tool=%s agent=%s user=%s outcome=%s missing=%s",
-            record.tool_name, record.agent_id, record.user_id, record.outcome.value, record.missing_scopes,
+            record.tool_name,
+            record.agent_id,
+            record.user_id,
+            record.outcome.value,
+            record.missing_scopes,
         )
 
 
