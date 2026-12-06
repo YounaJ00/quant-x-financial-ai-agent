@@ -77,6 +77,19 @@ def test_same_idempotency_key_returns_existing_order(client: TestClient) -> None
     assert second.json()["orderId"] == first.json()["orderId"]
 
 
+def test_same_idempotency_key_with_different_order_is_rejected(client: TestClient) -> None:
+    idempotency_key = str(uuid.uuid4())
+    first = submit_order(client, order_body(), idempotency_key=idempotency_key)
+
+    second = submit_order(client, order_body(quantity=20), idempotency_key=idempotency_key)
+
+    assert second.status_code == 409
+    assert second.json()["detail"] == {
+        "error": "IDEMPOTENCY_KEY_REUSED",
+        "orderId": first.json()["orderId"],
+    }
+
+
 def test_order_over_single_limit_is_rejected(client: TestClient) -> None:
     response = submit_order(client, order_body("acc-005", quantity=2_000, price=60_000))
 

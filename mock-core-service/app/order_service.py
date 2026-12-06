@@ -30,12 +30,29 @@ def create_order(
     with connection:
         existing_order = find_order_by_idempotency_key(connection, idempotency_key)
         if existing_order is not None:
+            validate_same_order_request(existing_order, request)
             return to_order_response(existing_order, is_duplicate=True)
 
         order_amount = request.quantity * request.price
         validate_order_acceptance(connection, request, order_amount)
         order_id = insert_pending_order(connection, request, idempotency_key, order_amount)
     return to_order_response(find_order(connection, order_id))
+
+
+def validate_same_order_request(existing_order: sqlite3.Row, request: OrderCreateRequest) -> None:
+    # 같은 키는 같은 요청의 재전송이어야 한다. 내용이 다르면 키를 잘못 재사용한 것이라
+    # 예전 주문을 돌려주면 호출한 쪽은 새 주문이 접수된 줄 알게 된다.
+    is_same_request = (
+        existing_order["account_id"] == request.account_id
+        and existing_order["ticker"] == request.ticker
+        and existing_order["side"] == request.side
+        and existing_order["quantity"] == request.quantity
+        and existing_order["price"] == request.price
+        and existing_order["submitted_by"] == request.submitted_by
+        and existing_order["research_report_id"] == request.research_report_id
+    )
+    if not is_same_request:
+        raise OrderConflictError("IDEMPOTENCY_KEY_REUSED", {"orderId": existing_order["order_id"]})
 
 
 def validate_order_acceptance(
