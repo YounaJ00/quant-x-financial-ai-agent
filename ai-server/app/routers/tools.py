@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Header, HTTPException, Request
+from fastapi import APIRouter, Body, Header, HTTPException, Query, Request
 from pydantic import JsonValue
 
 from ..tools.gateway import (
+    MAX_AUDIT_RECORDS,
     InvalidToolParamsError,
     KillSwitchActiveError,
     ScopeViolationError,
@@ -57,5 +58,7 @@ def invoke_tool(
 
 
 @router.get("/calls/recent")
-def recent_calls(request: Request, limit: int = 50) -> list[ToolCallRecord]:
+def recent_calls(
+    request: Request, limit: Annotated[int, Query(ge=1, le=MAX_AUDIT_RECORDS)] = 50
+) -> list[ToolCallRecord]:
     return _gateway(request).recent_records(limit)

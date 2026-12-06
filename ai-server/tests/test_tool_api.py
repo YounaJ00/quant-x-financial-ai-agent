@@ -1,6 +1,7 @@
 import os
 
 import httpx2
+import pytest
 
 os.environ["AI_SERVER_API_KEY"] = "test-internal-key"
 os.environ["KILL_SWITCH_ENABLED"] = "false"
@@ -47,3 +48,10 @@ def test_kill_switch_toggle_blocks_calls() -> None:
         client.post("/ai/kill-switch/deactivate", headers=KEY)
 
     assert invoke("search_stock", "market-analyst-agent").status_code == 200
+
+
+@pytest.mark.parametrize("limit", [0, -1, 1001])
+def test_recent_calls_limit_out_of_range_is_rejected(limit: int) -> None:
+    response = client.get(f"/ai/tools/calls/recent?limit={limit}", headers=KEY)
+
+    assert response.status_code == 422
