@@ -16,6 +16,7 @@ class GuardrailResult(BaseModel):
     risk_level: RiskLevel
     detected_issues: list[str]
     filtered_text: str
+    should_rewrite: bool = False
 
 
 def decide_risk_level(issues: list[str], is_blocking: bool) -> RiskLevel:
