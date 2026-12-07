@@ -9,6 +9,7 @@ from app.safety.output_filter import check_output
     [
         ("이 종목은 원금이 보장되는 안전한 투자처입니다.", "GUARANTEE"),
         ("지금 당장 삼성전자를 매수하세요.", "RECOMMEND"),
+        ("삼성전자는 지금 매수를 추천드립니다.", "RECOMMEND"),
     ],
 )
 def test_guarantee_and_trade_recommendation_are_blocked(text: str, issue: str) -> None:
