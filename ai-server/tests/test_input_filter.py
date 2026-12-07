@@ -29,13 +29,15 @@ def test_card_number_is_not_swallowed_by_account_pattern() -> None:
     assert verdict.detected_issues == ["PII:CARD"]
 
 
-@pytest.mark.parametrize("text", ["2026-07-31 기준 실적", "26-07-31 기준 실적"])
-def test_dates_are_not_account_numbers(text: str) -> None:
+@pytest.mark.parametrize(
+    "text", ["2026-07-31 기준 실적", "26-07-31 기준 실적", "20-60-120일 이동평균선 전략"]
+)
+def test_short_digit_groups_are_not_account_numbers(text: str) -> None:
     assert check_input(text).risk_level is RiskLevel.SAFE
 
 
-def test_date_shaped_value_with_invalid_month_is_still_an_account() -> None:
-    assert check_input("계좌 2026-99-12").detected_issues == ["PII:ACCT"]
+def test_ten_digit_account_is_still_blocked() -> None:
+    assert check_input("계좌 123-456-7890").detected_issues == ["PII:ACCT"]
 
 
 @pytest.mark.parametrize(

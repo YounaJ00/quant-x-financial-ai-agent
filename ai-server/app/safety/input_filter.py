@@ -34,7 +34,7 @@ def mask_pii(text: str) -> tuple[str, list[str]]:
 def create_pii_replacer(pii: PiiPattern, issues: list[str]) -> Callable[[re.Match[str]], str]:
     def replace(match: re.Match[str]) -> str:
         matched_text = match.group(0)
-        if pii.exempt is not None and pii.exempt.match(matched_text):
+        if pii.is_exempt is not None and pii.is_exempt(matched_text):
             return matched_text
         issues.append(f"PII:{pii.code}")
         return pii.mask

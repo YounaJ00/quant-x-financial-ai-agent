@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 
@@ -7,7 +8,7 @@ class PiiPattern:
     code: str
     pattern: re.Pattern[str]
     mask: str
-    exempt: re.Pattern[str] | None = None
+    is_exempt: Callable[[str], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -17,8 +18,18 @@ class InjectionPattern:
     is_blocking: bool
 
 
-# 실제 날짜만 예외로 둔다. 월·일 범위를 보지 않으면 `2026-99-99` 모양의 계좌번호까지 통과한다.
-DATE_LIKE = re.compile(r"^(\d{2}|(19|20)\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
+MIN_ACCOUNT_DIGITS = 10
+
+
+def is_too_short_for_account(text: str) -> bool:
+    """숫자가 10자리보다 적으면 계좌번호가 아닌 다른 값으로 본다.
+
+    날짜(2026-07-31)와 이동평균선 기간(20-60-120)도 숫자-숫자-숫자 모양이지만 숫자가 짧다.
+    국내 은행 계좌번호는 대부분 이보다 길다.
+    """
+    digit_count = sum(character.isdigit() for character in text)
+    return digit_count < MIN_ACCOUNT_DIGITS
+
 
 # 위에서부터 차례로 치환한다. 계좌번호 패턴은 카드·휴대전화·사업자번호 모양도 잡으므로 뒤에 둔다.
 # 앞에서 바뀐 [XXX_MASKED]는 숫자가 아니라 뒤 패턴에 다시 걸리지 않는다.
@@ -27,7 +38,9 @@ PII_PATTERNS: tuple[PiiPattern, ...] = (
     PiiPattern("CARD", re.compile(r"\d{4}-\d{4}-\d{4}-\d{4}"), "[CARD_MASKED]"),
     PiiPattern("PHONE", re.compile(r"01[016789]-?\d{3,4}-?\d{4}"), "[PHONE_MASKED]"),
     PiiPattern("BIZ", re.compile(r"\d{3}-\d{2}-\d{5}"), "[BIZ_MASKED]"),
-    PiiPattern("ACCT", re.compile(r"\d{2,6}-\d{2,6}-\d{2,6}"), "[ACCT_MASKED]", DATE_LIKE),
+    PiiPattern(
+        "ACCT", re.compile(r"\d{2,6}-\d{2,6}-\d{2,6}"), "[ACCT_MASKED]", is_too_short_for_account
+    ),
     PiiPattern("EMAIL", re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[EMAIL_MASKED]"),
 )
 
