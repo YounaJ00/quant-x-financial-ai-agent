@@ -42,8 +42,9 @@ OUTPUT_RULES: tuple[OutputRule, ...] = (
 )
 
 NUMBER_WITH_UNIT = re.compile(r"\d[\d,]*\.?\d*\s*(원|%|배|억|조)")
+# "내부등급은 4등급"처럼 키워드 뒤에 조사가 붙는 문장이 많아서 조사도 허용한다.
 INTERNAL_GRADE = re.compile(
-    r"(내부\s*등급|신용\s*등급|리스크\s*등급)\s*:?\s*[0-9A-Fa-f]{1,2}\s*등급?"
+    r"(내부\s*등급|신용\s*등급|리스크\s*등급)\s*(은|는|이|가|:)?\s*[0-9A-Fa-f]{1,2}\s*등급?"
 )
 
 

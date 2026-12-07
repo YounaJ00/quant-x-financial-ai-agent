@@ -26,11 +26,22 @@ def test_certain_forecast_is_flagged_for_rewrite_not_blocked() -> None:
     assert verdict.should_rewrite is True
 
 
-def test_internal_grade_is_masked_and_rest_is_kept() -> None:
-    verdict = check_output("해당 고객은 내부등급 4등급이며 업황은 개선 중입니다.", citation_count=1)
+@pytest.mark.parametrize(
+    ("text", "masked_text"),
+    [
+        (
+            "해당 고객은 내부등급 4등급이며 업황은 개선 중입니다.",
+            "해당 고객은 [GRADE_MASKED]이며 업황은 개선 중입니다.",
+        ),
+        ("해당 고객의 내부등급은 4등급입니다.", "해당 고객의 [GRADE_MASKED]입니다."),
+        ("리스크등급이 3등급인 고객입니다.", "[GRADE_MASKED]인 고객입니다."),
+    ],
+)
+def test_internal_grade_is_masked_and_rest_is_kept(text: str, masked_text: str) -> None:
+    verdict = check_output(text, citation_count=1)
 
     assert verdict.risk_level is RiskLevel.WARNING
-    assert verdict.filtered_text == "해당 고객은 [GRADE_MASKED]이며 업황은 개선 중입니다."
+    assert verdict.filtered_text == masked_text
 
 
 def test_pii_in_output_is_masked_not_blocked() -> None:
