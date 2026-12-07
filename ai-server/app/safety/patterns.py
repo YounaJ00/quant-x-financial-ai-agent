@@ -41,7 +41,9 @@ PII_PATTERNS: tuple[PiiPattern, ...] = (
     PiiPattern(
         "ACCT", re.compile(r"\d{2,6}-\d{2,6}-\d{2,6}"), "[ACCT_MASKED]", is_too_short_for_account
     ),
-    PiiPattern("EMAIL", re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[EMAIL_MASKED]"),
+    # 로컬파트 길이를 64자(RFC 5321 상한)로 막는다. 상한이 없으면 @ 없는 긴 글에서
+    # 시작 위치마다 끝까지 읽고 되돌아가 처리 시간이 길이의 제곱으로 늘어난다.
+    PiiPattern("EMAIL", re.compile(r"[\w.+-]{1,64}@[\w-]+\.[\w.-]+"), "[EMAIL_MASKED]"),
 )
 
 # 문장이 아니라 의도를 잡는 패턴이라 오탐이 난다. 정상 질문에도 섞이는 표현은 경고만 남긴다.

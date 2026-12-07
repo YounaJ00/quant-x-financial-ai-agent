@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from app.safety.guardrail_result import RiskLevel
@@ -79,3 +81,11 @@ def test_injection_issue_never_carries_raw_pii() -> None:
 
     assert "010-1234-5678" not in verdict.filtered_text
     assert all("010" not in issue for issue in verdict.detected_issues)
+
+
+def test_long_text_without_at_sign_is_checked_quickly() -> None:
+    started_at = time.perf_counter()
+    check_input("a" * 20_000)
+    elapsed_seconds = time.perf_counter() - started_at
+
+    assert elapsed_seconds < 0.5
