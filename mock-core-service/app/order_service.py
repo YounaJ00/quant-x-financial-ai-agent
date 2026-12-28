@@ -25,6 +25,8 @@ def create_order(
     검사 순서는 멱등성, 계좌 상태, 단일 한도, 일일 누적 한도, 잔고다. 순서를 고정해야
     여러 조건에 동시에 걸리는 주문도 매번 같은 사유로 거절돼 감사에서 설명할 수 있다.
     """
+    # 시한이 지난 대기 주문이 일일 누적 한도를 계속 차지하지 않게 접수 전에도 만료를 반영한다.
+    expire_overdue_orders(connection)
     # 일일 누적 합계를 읽고 쓰는 사이에 다른 접수가 끼어들지 못하게 쓰기 잠금부터 잡는다.
     connection.execute("BEGIN IMMEDIATE")
     with connection:
@@ -180,3 +182,18 @@ def to_order_response(order: sqlite3.Row, *, is_duplicate: bool = False) -> Orde
         decision_required_by=order["decision_required_by"],
         is_duplicate=is_duplicate,
     )
+
+
+def expire_overdue_orders(connection: sqlite3.Connection) -> None:
+    """결재 시한을 넘긴 대기 주문을 만료시킨다.
+
+    스케줄러 대신 접수·결재 직전에 돌린다. 서비스가 꺼져 있던 동안에도 시간은 흐르므로
+    만료는 검사가 언제 돌았는지가 아니라 시한을 넘겼는지로 정해야 한다.
+    """
+    # 뒤이은 접수·결재가 거절돼 그 트랜잭션이 되돌아가도 만료는 남아야 하므로 따로 커밋한다.
+    connection.execute("BEGIN IMMEDIATE")
+    with connection:
+        connection.execute(
+            "UPDATE mock_orders SET status = ? WHERE status = ? AND decision_required_by < ?",
+            (OrderStatus.EXPIRED, OrderStatus.PENDING, datetime.now(UTC).isoformat()),
+        )

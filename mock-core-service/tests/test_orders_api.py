@@ -1,11 +1,13 @@
 import uuid
 from collections.abc import Iterator
+from contextlib import closing
 
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
 from app.config import settings
+from app.db import connect
 from app.main import app
 
 READ_KEY = settings.mock_core_api_key
@@ -106,6 +108,21 @@ def test_orders_over_daily_limit_are_rejected(client: TestClient) -> None:
 
     assert response.status_code == 409
     assert response.json()["detail"]["alreadyUsed"] == 450_000_000
+
+
+def test_overdue_pending_orders_do_not_count_toward_daily_limit(client: TestClient) -> None:
+    body = order_body("acc-005", quantity=1_000, price=90_000, submitted_by="overdue-limit-user")
+    for _ in range(5):
+        assert submit_order(client, body).status_code == 201
+    with closing(connect()) as connection, connection:
+        connection.execute(
+            "UPDATE mock_orders SET decision_required_by = ? WHERE submitted_by = ?",
+            ("2000-01-01T00:00:00+00:00", "overdue-limit-user"),
+        )
+
+    response = submit_order(client, body)
+
+    assert response.status_code == 201
 
 
 def test_order_over_available_balance_is_rejected(client: TestClient) -> None:

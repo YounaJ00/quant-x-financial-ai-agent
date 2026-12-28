@@ -1,9 +1,13 @@
 import sqlite3
-from datetime import UTC, datetime
 
 from app.accounts import find_account
 from app.clock import now_iso
-from app.order_service import OrderConflictError, find_order, to_order_response
+from app.order_service import (
+    OrderConflictError,
+    expire_overdue_orders,
+    find_order,
+    to_order_response,
+)
 from app.order_status import OrderStatus, transition
 from app.schemas import OrderResponse
 
@@ -72,18 +76,3 @@ def execute_order(connection: sqlite3.Connection, order: sqlite3.Row, decided_by
         "UPDATE mock_accounts SET available_krw = available_krw + ? WHERE account_id = ?",
         (available_change, order["account_id"]),
     )
-
-
-def expire_overdue_orders(connection: sqlite3.Connection) -> None:
-    """결재 시한을 넘긴 대기 주문을 만료시킨다.
-
-    스케줄러 대신 결재 직전에 돌린다. 서비스가 꺼져 있던 동안에도 시간은 흐르므로
-    만료는 검사가 언제 돌았는지가 아니라 시한을 넘겼는지로 정해야 한다.
-    """
-    # 뒤이은 결재가 거절돼 그 트랜잭션이 되돌아가도 만료는 남아야 하므로 따로 커밋한다.
-    connection.execute("BEGIN IMMEDIATE")
-    with connection:
-        connection.execute(
-            "UPDATE mock_orders SET status = ? WHERE status = ? AND decision_required_by < ?",
-            (OrderStatus.EXPIRED, OrderStatus.PENDING, datetime.now(UTC).isoformat()),
-        )
