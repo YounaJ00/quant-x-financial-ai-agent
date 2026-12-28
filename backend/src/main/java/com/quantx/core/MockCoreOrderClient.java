@@ -25,6 +25,7 @@ import org.springframework.web.client.RestClientResponseException;
 public class MockCoreOrderClient {
 
     private static final String ORDER_NOT_FOUND_MESSAGE = "주문을 찾지 못했습니다";
+    private static final String EXPIRED_STATUS = "EXPIRED";
 
     private final RestClient mockCoreRestClient;
 
@@ -70,6 +71,9 @@ public class MockCoreOrderClient {
         if (status == HttpStatus.CONFLICT) {
             // 한도 초과, 잔고 부족, 끝난 주문 재결재 같은 거절 사유 코드를 그대로 보여 준다.
             CoreConflictResponse conflict = e.getResponseBodyAs(CoreConflictResponse.class);
+            if (isExpiredOrder(conflict)) {
+                return new CoreOrderExpiredException();
+            }
             String reason = conflict == null || conflict.detail() == null ? "UNKNOWN" : conflict.detail().error();
             return new ApiException(ErrorCode.CORE_ORDER_REJECTED, "주문 시스템이 거절했습니다: " + reason);
         }
@@ -82,5 +86,11 @@ public class MockCoreOrderClient {
             log.error("Mock Core 오류 응답 status={}", e.getStatusCode().value());
         }
         return new ApiException(ErrorCode.CORE_UNAVAILABLE, "주문 시스템 오류");
+    }
+
+    private static boolean isExpiredOrder(CoreConflictResponse conflict) {
+        return conflict != null
+                && conflict.detail() != null
+                && EXPIRED_STATUS.equals(conflict.detail().fromStatus());
     }
 }

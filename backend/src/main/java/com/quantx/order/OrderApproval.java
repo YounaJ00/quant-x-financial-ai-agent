@@ -102,6 +102,11 @@ public class OrderApproval extends BaseEntity {
         this.decisionComment = decisionComment;
     }
 
+    // 결재자가 정한 결과가 아니라 시한이 지나 끝난 것이므로 결재자와 의견은 비워 둔다.
+    public void markExpired() {
+        this.statusCode = OrderStatus.EXPIRED.name();
+    }
+
     private static OrderStatus validateWritableStatus(OrderStatus status) {
         if (status == OrderStatus.UNKNOWN) {
             throw new IllegalArgumentException("UNKNOWN 상태는 저장할 수 없습니다");

@@ -2,6 +2,7 @@ package com.quantx.order;
 
 import com.quantx.common.ApiException;
 import com.quantx.common.ErrorCode;
+import com.quantx.core.CoreOrderExpiredException;
 import com.quantx.core.MockCoreOrderClient;
 import com.quantx.core.dto.CoreOrderResponse;
 import com.quantx.core.dto.CoreOrderSubmitRequest;
@@ -10,6 +11,7 @@ import com.quantx.order.dto.OrderSubmitRequest;
 import com.quantx.user.UserRepository;
 import com.quantx.user.UserRole;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -59,25 +61,39 @@ public class OrderApprovalService {
         return OrderApprovalResponse.from(approval);
     }
 
-    @Transactional
+    // 만료 예외로 끝나도 사내 기록을 만료로 고친 것은 커밋해야 하므로 되돌리지 않는다.
+    @Transactional(noRollbackFor = CoreOrderExpiredException.class)
     public OrderApprovalResponse approveOrder(String userId, String orderId, String comment) {
         validateActiveSeniorManager(userId);
         OrderApproval approval = findApproval(orderId);
         // 원본인 Core가 체결된 뒤에 사내 기록을 고친다. 순서가 반대면 체결 안 된 주문이 화면에 체결로 보일 수 있다.
-        CoreOrderResponse coreOrder = mockCoreOrderClient.approveOrder(orderId, userId);
+        CoreOrderResponse coreOrder =
+                decideOnCore(approval, () -> mockCoreOrderClient.approveOrder(orderId, userId));
         approval.recordDecision(OrderStatus.fromCode(coreOrder.status()), userId, comment);
         log.info("order_approved user={} order={} status={}", userId, orderId, coreOrder.status());
         return OrderApprovalResponse.from(approval);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = CoreOrderExpiredException.class)
     public OrderApprovalResponse rejectOrder(String userId, String orderId, String reason) {
         validateActiveSeniorManager(userId);
         OrderApproval approval = findApproval(orderId);
-        CoreOrderResponse coreOrder = mockCoreOrderClient.rejectOrder(orderId, userId, reason);
+        CoreOrderResponse coreOrder =
+                decideOnCore(approval, () -> mockCoreOrderClient.rejectOrder(orderId, userId, reason));
         approval.recordDecision(OrderStatus.fromCode(coreOrder.status()), userId, reason);
         log.info("order_rejected user={} order={}", userId, orderId);
         return OrderApprovalResponse.from(approval);
+    }
+
+    // 시한이 지나면 Core는 이미 만료로 끝냈다. 사내 기록도 맞춰 두지 않으면 결재 대기로 계속 남는다.
+    private CoreOrderResponse decideOnCore(OrderApproval approval, Supplier<CoreOrderResponse> decision) {
+        try {
+            return decision.get();
+        } catch (CoreOrderExpiredException e) {
+            approval.markExpired();
+            log.info("order_expired order={}", approval.getOrderId());
+            throw e;
+        }
     }
 
     // 토큰은 발급 뒤 최대 60분 유효하다. 그사이 역할이 바뀌거나 계정이 막혔을 수 있어 결재 시점의 DB 값을 다시 본다.

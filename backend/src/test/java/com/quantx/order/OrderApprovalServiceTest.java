@@ -1,0 +1,79 @@
+package com.quantx.order;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+
+import com.quantx.core.CoreOrderExpiredException;
+import com.quantx.core.MockCoreOrderClient;
+import com.quantx.user.UserRepository;
+import com.quantx.user.UserRole;
+import java.lang.reflect.Method;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Transactional;
+
+class OrderApprovalServiceTest {
+
+    private final MockCoreOrderClient mockCoreOrderClient = mock(MockCoreOrderClient.class);
+    private final OrderApprovalRepository orderApprovalRepository = mock(OrderApprovalRepository.class);
+    private final UserRepository userRepository = mock(UserRepository.class);
+    private final OrderApprovalService service =
+            new OrderApprovalService(mockCoreOrderClient, orderApprovalRepository, userRepository);
+
+    private OrderApproval pendingApproval;
+
+    @BeforeEach
+    void setUp() {
+        pendingApproval = new OrderApproval(
+                "ord-1", null, "acc-001", "005930", "BUY", 1, 70_000, 70_000L, "senior_001", OrderStatus.PENDING);
+        given(userRepository.existsByUserIdAndActiveTrueAndRole("senior_002", UserRole.SENIOR_MANAGER))
+                .willReturn(true);
+        given(orderApprovalRepository.findByOrderId("ord-1")).willReturn(Optional.of(pendingApproval));
+    }
+
+    @Test
+    @DisplayName("시한이 지나 Core가 만료시킨 주문을 승인하면 사내 기록도 만료로 맞추고 만료를 알린다")
+    void 만료된_주문을_승인하면_사내_기록도_만료다() {
+        // Given
+        given(mockCoreOrderClient.approveOrder("ord-1", "senior_002")).willThrow(new CoreOrderExpiredException());
+
+        // When, Then
+        assertThatThrownBy(() -> service.approveOrder("senior_002", "ord-1", "승인"))
+                .isInstanceOf(CoreOrderExpiredException.class);
+        assertThat(pendingApproval.getStatus()).isEqualTo(OrderStatus.EXPIRED);
+        assertThat(pendingApproval.getDecidedBy()).isNull();
+    }
+
+    @Test
+    @DisplayName("시한이 지나 Core가 만료시킨 주문을 반려해도 사내 기록을 만료로 맞춘다")
+    void 만료된_주문을_반려해도_사내_기록은_만료다() {
+        // Given
+        given(mockCoreOrderClient.rejectOrder("ord-1", "senior_002", "근거 부족"))
+                .willThrow(new CoreOrderExpiredException());
+
+        // When, Then
+        assertThatThrownBy(() -> service.rejectOrder("senior_002", "ord-1", "근거 부족"))
+                .isInstanceOf(CoreOrderExpiredException.class);
+        assertThat(pendingApproval.getStatus()).isEqualTo(OrderStatus.EXPIRED);
+    }
+
+    @Test
+    @DisplayName("만료 예외로 끝나도 만료로 고친 사내 기록이 되돌려지지 않게 트랜잭션을 연다")
+    void 만료_예외는_트랜잭션을_되돌리지_않는다() throws NoSuchMethodException {
+        // Given
+        Method approveOrder = OrderApprovalService.class.getMethod("approveOrder", String.class, String.class, String.class);
+        Method rejectOrder = OrderApprovalService.class.getMethod("rejectOrder", String.class, String.class, String.class);
+
+        // When
+        Transactional approveTransaction = approveOrder.getAnnotation(Transactional.class);
+        Transactional rejectTransaction = rejectOrder.getAnnotation(Transactional.class);
+
+        // Then
+        assertThat(approveTransaction.noRollbackFor()).contains(CoreOrderExpiredException.class);
+        assertThat(rejectTransaction.noRollbackFor()).contains(CoreOrderExpiredException.class);
+    }
+}

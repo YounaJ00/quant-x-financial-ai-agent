@@ -6,5 +6,5 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 public record CoreConflictResponse(Detail detail) {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Detail(String error) {}
+    public record Detail(String error, String fromStatus) {}
 }

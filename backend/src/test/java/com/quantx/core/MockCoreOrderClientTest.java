@@ -78,6 +78,22 @@ class MockCoreOrderClientTest {
     }
 
     @Test
+    @DisplayName("시한이 지나 만료된 주문을 결재하면 다른 거절과 구분해 만료로 알린다")
+    void 만료된_주문의_결재는_만료로_알린다() {
+        // Given
+        mockCoreServer.expect(requestTo("http://mock-core/core/orders/ord-1/approve"))
+                .andRespond(withStatus(HttpStatus.CONFLICT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"detail\":{\"error\":\"INVALID_TRANSITION\",\"fromStatus\":\"EXPIRED\"}}"));
+
+        // When, Then
+        assertThatThrownBy(() -> client.approveOrder("ord-1", "senior_001"))
+                .isInstanceOf(CoreOrderExpiredException.class)
+                .extracting(e -> ((ApiException) e).getErrorCode())
+                .isEqualTo(ErrorCode.ORDER_EXPIRED);
+    }
+
+    @Test
     @DisplayName("Mock Core에 없는 주문이면 NOT_FOUND로 바꾼다")
     void 없는_주문은_NOT_FOUND다() {
         // Given
