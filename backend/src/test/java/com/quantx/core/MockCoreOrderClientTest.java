@@ -91,6 +91,22 @@ class MockCoreOrderClientTest {
     }
 
     @Test
+    @DisplayName("접수 때 Core가 404를 주면 주문이 아니라 계좌를 찾지 못했다고 알린다")
+    void 접수_때_404는_계좌_문구다() {
+        // Given
+        mockCoreServer.expect(requestTo("http://mock-core/core/orders"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        CoreOrderSubmitRequest request =
+                new CoreOrderSubmitRequest("acc-x", "005930", "BUY", 10, 70_000, "senior_001", null);
+
+        // When, Then
+        assertThatThrownBy(() -> client.submitOrder(request, "idem-1"))
+                .hasMessage("계좌를 찾지 못했습니다")
+                .extracting(e -> ((ApiException) e).getErrorCode())
+                .isEqualTo(ErrorCode.NOT_FOUND);
+    }
+
+    @Test
     @DisplayName("시스템 키가 틀려 403이 오면 사용자에게는 주문 시스템 오류로 알린다")
     void 키_설정이_틀리면_CORE_UNAVAILABLE이다() {
         // Given
