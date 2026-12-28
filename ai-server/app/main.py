@@ -4,7 +4,7 @@ from fastapi import FastAPI
 
 from .config import settings
 from .internal_auth import InternalApiKeyMiddleware
-from .routers import kill_switch, tools
+from .routers import guardrails, kill_switch, tools
 from .tools.kill_switch import KillSwitch
 from .tools.registry import create_tool_gateway
 
@@ -18,6 +18,7 @@ app.state.tool_gateway = create_tool_gateway(app.state.kill_switch)
 
 app.include_router(tools.router)
 app.include_router(kill_switch.router)
+app.include_router(guardrails.router)
 
 
 @app.get("/ai/health")
