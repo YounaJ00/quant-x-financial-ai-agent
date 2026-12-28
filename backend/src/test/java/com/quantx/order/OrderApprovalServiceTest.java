@@ -6,7 +6,10 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
 import com.quantx.core.CoreOrderExpiredException;
+import com.quantx.common.ApiException;
+import com.quantx.common.ErrorCode;
 import com.quantx.core.MockCoreOrderClient;
+import com.quantx.core.dto.CoreOrderResponse;
 import com.quantx.user.UserRepository;
 import com.quantx.user.UserRole;
 import java.lang.reflect.Method;
@@ -59,6 +62,21 @@ class OrderApprovalServiceTest {
         assertThatThrownBy(() -> service.rejectOrder("senior_002", "ord-1", "근거 부족"))
                 .isInstanceOf(CoreOrderExpiredException.class);
         assertThat(pendingApproval.getStatus()).isEqualTo(OrderStatus.EXPIRED);
+    }
+
+    @Test
+    @DisplayName("Core가 모르는 상태 코드를 주면 서버 오류가 아니라 Core 상태를 알 수 없다고 알리고 기록은 그대로 둔다")
+    void 모르는_상태_코드는_CORE_UNKNOWN_STATUS다() {
+        // Given
+        CoreOrderResponse partiallyExecuted = new CoreOrderResponse(
+                "ord-1", "acc-001", "005930", "BUY", 1, 70_000, 70_000L, "PARTIALLY_EXECUTED");
+        given(mockCoreOrderClient.approveOrder("ord-1", "senior_002")).willReturn(partiallyExecuted);
+
+        // When, Then
+        assertThatThrownBy(() -> service.approveOrder("senior_002", "ord-1", "승인"))
+                .extracting(e -> ((ApiException) e).getErrorCode())
+                .isEqualTo(ErrorCode.CORE_UNKNOWN_STATUS);
+        assertThat(pendingApproval.getStatus()).isEqualTo(OrderStatus.PENDING);
     }
 
     @Test

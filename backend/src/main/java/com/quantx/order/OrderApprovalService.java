@@ -55,7 +55,7 @@ public class OrderApprovalService {
                 coreOrder.price(),
                 coreOrder.estimatedAmountKrw(),
                 userId,
-                OrderStatus.fromCode(coreOrder.status())));
+                readCoreStatus(coreOrder)));
         log.info("order_submitted user={} order={} amount={}",
                 userId, coreOrder.orderId(), coreOrder.estimatedAmountKrw());
         return OrderApprovalResponse.from(approval);
@@ -69,7 +69,7 @@ public class OrderApprovalService {
         // 원본인 Core가 체결된 뒤에 사내 기록을 고친다. 순서가 반대면 체결 안 된 주문이 화면에 체결로 보일 수 있다.
         CoreOrderResponse coreOrder =
                 decideOnCore(approval, () -> mockCoreOrderClient.approveOrder(orderId, userId));
-        approval.recordDecision(OrderStatus.fromCode(coreOrder.status()), userId, comment);
+        approval.recordDecision(readCoreStatus(coreOrder), userId, comment);
         log.info("order_approved user={} order={} status={}", userId, orderId, coreOrder.status());
         return OrderApprovalResponse.from(approval);
     }
@@ -80,7 +80,7 @@ public class OrderApprovalService {
         OrderApproval approval = findApproval(orderId);
         CoreOrderResponse coreOrder =
                 decideOnCore(approval, () -> mockCoreOrderClient.rejectOrder(orderId, userId, reason));
-        approval.recordDecision(OrderStatus.fromCode(coreOrder.status()), userId, reason);
+        approval.recordDecision(readCoreStatus(coreOrder), userId, reason);
         log.info("order_rejected user={} order={}", userId, orderId);
         return OrderApprovalResponse.from(approval);
     }
@@ -94,6 +94,18 @@ public class OrderApprovalService {
             log.info("order_expired order={}", approval.getOrderId());
             throw e;
         }
+    }
+
+    // Core는 이미 요청을 처리했을 수 있다. 연결 실패처럼 보이면 재시도로 이어지므로 따로 알리고,
+    // 대사할 수 있게 Core가 준 원래 코드를 로그에 남긴다.
+    private OrderStatus readCoreStatus(CoreOrderResponse coreOrder) {
+        OrderStatus status = OrderStatus.fromCode(coreOrder.status());
+        if (status == OrderStatus.UNKNOWN) {
+            log.error("알 수 없는 Core 주문 상태 order={} code={}", coreOrder.orderId(), coreOrder.status());
+            throw new ApiException(
+                    ErrorCode.CORE_UNKNOWN_STATUS, "주문 시스템이 알 수 없는 상태를 돌려줬습니다. 처리 결과를 확인해야 합니다");
+        }
+        return status;
     }
 
     // 토큰은 발급 뒤 최대 60분 유효하다. 그사이 역할이 바뀌거나 계정이 막혔을 수 있어 결재 시점의 DB 값을 다시 본다.
