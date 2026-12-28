@@ -3,6 +3,7 @@ package com.quantx.common;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -34,6 +35,13 @@ public class GlobalExceptionHandler {
                 .toList();
         return ResponseEntity.status(ErrorCode.VALIDATION_ERROR.getStatus())
                 .body(ApiResponse.failure(ErrorCode.VALIDATION_ERROR.getCode(), "요청 형식 오류", violations));
+    }
+
+    // 깨진 JSON이나 BUY·SELL이 아닌 side처럼 본문을 읽지 못한 경우다. 파서 메시지에는 입력값이 섞여 있어 싣지 않는다.
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnreadableBody(HttpMessageNotReadableException e) {
+        return ResponseEntity.status(ErrorCode.VALIDATION_ERROR.getStatus())
+                .body(ApiResponse.failure(ErrorCode.VALIDATION_ERROR.getCode(), "요청 형식 오류", null));
     }
 
     // 예외 메시지에는 SQL이나 내부 경로가 섞일 수 있어서 로그에만 남기고 응답에는 고정 문구만 준다.

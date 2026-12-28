@@ -38,7 +38,7 @@ public class OrderApprovalService {
         CoreOrderSubmitRequest coreRequest = new CoreOrderSubmitRequest(
                 request.accountId(),
                 request.ticker(),
-                request.side(),
+                request.side().name(),
                 request.quantity(),
                 request.price(),
                 userId,
