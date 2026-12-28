@@ -7,7 +7,6 @@ import com.quantx.core.dto.CoreOrderResponse;
 import com.quantx.core.dto.CoreOrderSubmitRequest;
 import com.quantx.order.dto.OrderApprovalResponse;
 import com.quantx.order.dto.OrderSubmitRequest;
-import com.quantx.user.User;
 import com.quantx.user.UserRepository;
 import com.quantx.user.UserRole;
 import java.util.UUID;
@@ -83,11 +82,7 @@ public class OrderApprovalService {
 
     // 토큰은 발급 뒤 최대 60분 유효하다. 그사이 역할이 바뀌거나 계정이 막혔을 수 있어 결재 시점의 DB 값을 다시 본다.
     private void validateActiveSeniorManager(String userId) {
-        boolean isActiveSeniorManager = userRepository.findByUserId(userId)
-                .filter(User::isActive)
-                .map(user -> user.getRole() == UserRole.SENIOR_MANAGER)
-                .orElse(false);
-        if (!isActiveSeniorManager) {
+        if (!userRepository.existsByUserIdAndActiveTrueAndRole(userId, UserRole.SENIOR_MANAGER)) {
             throw new ApiException(ErrorCode.FORBIDDEN, "결재 권한이 없습니다");
         }
     }
