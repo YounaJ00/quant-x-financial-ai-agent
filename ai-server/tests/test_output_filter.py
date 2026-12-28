@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from app.safety.guardrail_result import RiskLevel
@@ -61,3 +63,18 @@ def test_neutral_analysis_with_citation_is_safe() -> None:
     verdict = check_output("영업이익은 10조 원으로 늘었습니다.", citation_count=1)
 
     assert verdict.risk_level is RiskLevel.SAFE
+
+
+def test_long_digit_run_without_unit_is_checked_quickly() -> None:
+    started_at = time.perf_counter()
+    check_output("5" * 20_000, citation_count=0)
+    elapsed_seconds = time.perf_counter() - started_at
+
+    assert elapsed_seconds < 0.5
+
+
+@pytest.mark.parametrize("text", ["10조 원", "3.5%", "1,234원", "PER 8.5배", "매출 1.2조"])
+def test_figures_with_unit_are_still_detected(text: str) -> None:
+    verdict = check_output(f"올해 실적은 {text}입니다.", citation_count=0)
+
+    assert "NO_SOURCE" in verdict.detected_issues
