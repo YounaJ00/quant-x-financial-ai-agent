@@ -37,6 +37,9 @@ def test_certain_forecast_is_flagged_for_rewrite_not_blocked() -> None:
         ),
         ("해당 고객의 내부등급은 4등급입니다.", "해당 고객의 [GRADE_MASKED]입니다."),
         ("리스크등급이 3등급인 고객입니다.", "[GRADE_MASKED]인 고객입니다."),
+        ("해당 고객의 내부등급은 4입니다.", "해당 고객의 [GRADE_MASKED]입니다."),
+        ("내부등급 A인 고객입니다.", "[GRADE_MASKED]인 고객입니다."),
+        ("리스크등급: B", "[GRADE_MASKED]"),
     ],
 )
 def test_internal_grade_is_masked_and_rest_is_kept(text: str, masked_text: str) -> None:
