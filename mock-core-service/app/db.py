@@ -18,7 +18,9 @@ def resolve_db_path() -> Path:
 
 
 def connect() -> sqlite3.Connection:
-    connection = sqlite3.connect(resolve_db_path())
+    # FastAPI는 연결을 여는 의존성과 그 연결을 쓰는 핸들러를 스레드 풀의 서로 다른 스레드에서
+    # 돌릴 수 있다. 연결은 요청 하나가 혼자 쓰고 동시에 두 스레드가 만지지 않으므로 검사를 끈다.
+    connection = sqlite3.connect(resolve_db_path(), check_same_thread=False)
     connection.row_factory = sqlite3.Row
     # 결재와 조회가 겹칠 때 'database is locked'로 바로 실패하지 않게 잠시 기다린다.
     connection.execute("PRAGMA busy_timeout=3000")
