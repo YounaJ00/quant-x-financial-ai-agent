@@ -35,6 +35,7 @@ def is_too_short_for_account(text: str) -> bool:
 # 앞에서 바뀐 [XXX_MASKED]는 숫자가 아니라 뒤 패턴에 다시 걸리지 않는다.
 PII_PATTERNS: tuple[PiiPattern, ...] = (
     PiiPattern("RRN", re.compile(r"\d{6}-?[1-4]\d{6}"), "[RRN_MASKED]"),
+    PiiPattern("FRN", re.compile(r"\d{6}-?[5-8]\d{6}"), "[FRN_MASKED]"),
     PiiPattern("CARD", re.compile(r"\d{4}-\d{4}-\d{4}-\d{4}"), "[CARD_MASKED]"),
     PiiPattern("PHONE", re.compile(r"01[016789]-?\d{3,4}-?\d{4}"), "[PHONE_MASKED]"),
     PiiPattern("BIZ", re.compile(r"\d{3}-\d{2}-\d{5}"), "[BIZ_MASKED]"),

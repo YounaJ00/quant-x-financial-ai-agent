@@ -10,6 +10,8 @@ from app.safety.input_filter import check_input
     ("pii_value", "issue"),
     [
         ("901010-1234567", "PII:RRN"),
+        ("850315-5123456", "PII:FRN"),
+        ("8503155123456", "PII:FRN"),
         ("1234-5678-9012-3456", "PII:CARD"),
         ("010-1234-5678", "PII:PHONE"),
         ("123-45-67890", "PII:BIZ"),
