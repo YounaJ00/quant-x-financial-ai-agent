@@ -35,6 +35,10 @@ quantx:
     base-url: ${AI_SERVER_BASE_URL}
     api-key: ${AI_SERVER_API_KEY}
     timeout-seconds: 60
+  mock-core:
+    base-url: ${MOCK_CORE_BASE_URL}
+    system-key: ${MOCK_CORE_SYSTEM_KEY}
+    timeout-seconds: 10
 
 logging:
   level:
