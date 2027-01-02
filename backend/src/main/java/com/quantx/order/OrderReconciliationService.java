@@ -38,12 +38,10 @@ public class OrderReconciliationService {
     private void reconcileApproval(String orderId) {
         findCoreStatusForReconcile(orderId)
                 .filter(coreStatus -> coreStatus != OrderStatus.PENDING)
-                .ifPresent(coreStatus -> transactionTemplate.executeWithoutResult(
-                        transaction -> applyCoreStatus(orderId, coreStatus)));
+                .ifPresent(coreStatus -> applyCoreStatus(orderId, coreStatus));
     }
 
-    // 한 건의 조회 실패로 나머지 주문까지 멈추지 않게 실패는 로그만 남기고 다음 대사에 맡긴다.
-    // 조회 실패와 모르는 상태 코드는 둘 다 고칠 근거가 없으므로 빈 값으로 돌려준다.
+    // Core 상태를 확인할 수 없으면 사내 기록을 그대로 두고 다음 주문을 처리한다.
     private Optional<OrderStatus> findCoreStatusForReconcile(String orderId) {
         CoreOrderResponse coreOrder;
         try {
@@ -60,14 +58,12 @@ public class OrderReconciliationService {
         return Optional.of(coreStatus);
     }
 
-    // 목록을 읽은 뒤 Core를 조회하는 사이에 사람이 결재했을 수 있다.
-    // 다시 읽어 아직 결재 대기일 때만 고쳐야 결재자와 의견을 덮어쓰지 않는다.
+    // 사람이 먼저 저장한 결재를 보호하려면 DB가 상태를 바꾸는 순간에도 결재 대기여야 한다.
     private void applyCoreStatus(String orderId, OrderStatus coreStatus) {
-        orderApprovalRepository.findByOrderId(orderId)
-                .filter(approval -> approval.getStatus() == OrderStatus.PENDING)
-                .ifPresent(approval -> {
-                    approval.syncStatusWithCore(coreStatus);
-                    log.info("order_reconciled order={} status={}", orderId, coreStatus);
-                });
+        Integer updatedCount = transactionTemplate.execute(
+                transaction -> orderApprovalRepository.updatePendingStatus(orderId, coreStatus.name()));
+        if (Integer.valueOf(1).equals(updatedCount)) {
+            log.info("order_reconciled order={} status={}", orderId, coreStatus);
+        }
     }
 }
