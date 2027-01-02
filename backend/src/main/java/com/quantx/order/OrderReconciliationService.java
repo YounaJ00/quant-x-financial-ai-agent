@@ -4,6 +4,7 @@ import com.quantx.common.ApiException;
 import com.quantx.core.MockCoreOrderClient;
 import com.quantx.core.dto.CoreOrderResponse;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -35,26 +36,28 @@ public class OrderReconciliationService {
     }
 
     private void reconcileApproval(String orderId) {
-        OrderStatus coreStatus = readCoreStatus(orderId);
-        if (coreStatus == OrderStatus.PENDING || coreStatus == OrderStatus.UNKNOWN) {
-            return;
-        }
-        transactionTemplate.executeWithoutResult(transaction -> applyCoreStatus(orderId, coreStatus));
+        findCoreStatusForReconcile(orderId)
+                .filter(coreStatus -> coreStatus != OrderStatus.PENDING)
+                .ifPresent(coreStatus -> transactionTemplate.executeWithoutResult(
+                        transaction -> applyCoreStatus(orderId, coreStatus)));
     }
 
     // 한 건의 조회 실패로 나머지 주문까지 멈추지 않게 실패는 로그만 남기고 다음 대사에 맡긴다.
-    private OrderStatus readCoreStatus(String orderId) {
+    // 조회 실패와 모르는 상태 코드는 둘 다 고칠 근거가 없으므로 빈 값으로 돌려준다.
+    private Optional<OrderStatus> findCoreStatusForReconcile(String orderId) {
+        CoreOrderResponse coreOrder;
         try {
-            CoreOrderResponse coreOrder = mockCoreOrderClient.readOrder(orderId);
-            OrderStatus coreStatus = OrderStatus.fromCode(coreOrder.status());
-            if (coreStatus == OrderStatus.UNKNOWN) {
-                log.error("order_reconcile_unknown_status order={} code={}", orderId, coreOrder.status());
-            }
-            return coreStatus;
+            coreOrder = mockCoreOrderClient.readOrder(orderId);
         } catch (ApiException e) {
             log.warn("order_reconcile_read_failed order={} error={}", orderId, e.getErrorCode());
-            return OrderStatus.UNKNOWN;
+            return Optional.empty();
         }
+        OrderStatus coreStatus = OrderStatus.fromCode(coreOrder.status());
+        if (coreStatus == OrderStatus.UNKNOWN) {
+            log.error("order_reconcile_unknown_status order={} code={}", orderId, coreOrder.status());
+            return Optional.empty();
+        }
+        return Optional.of(coreStatus);
     }
 
     // 목록을 읽은 뒤 Core를 조회하는 사이에 사람이 결재했을 수 있다.
