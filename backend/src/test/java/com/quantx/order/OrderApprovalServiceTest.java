@@ -118,4 +118,17 @@ class OrderApprovalServiceTest {
                 .isEqualTo(ErrorCode.NOT_FOUND);
         verify(mockCoreOrderClient, never()).approveOrder(anyString(), anyString());
     }
+
+    @Test
+    @DisplayName("사내 결재 건이 없으면 Core에 반려를 보내지 않는다")
+    void 사내_결재_건이_없으면_Core에_반려를_보내지_않는다() {
+        // Given
+        given(orderApprovalRepository.existsByOrderId("ord-x")).willReturn(false);
+
+        // When, Then
+        assertThatThrownBy(() -> service.rejectOrder("senior_002", "ord-x", "근거 부족"))
+                .extracting(e -> ((ApiException) e).getErrorCode())
+                .isEqualTo(ErrorCode.NOT_FOUND);
+        verify(mockCoreOrderClient, never()).rejectOrder(anyString(), anyString(), anyString());
+    }
 }

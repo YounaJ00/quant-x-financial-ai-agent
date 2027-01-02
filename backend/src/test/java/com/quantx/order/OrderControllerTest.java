@@ -17,6 +17,7 @@ import com.quantx.common.ErrorCode;
 import com.quantx.core.MockCoreOrderClient;
 import com.quantx.core.dto.CoreOrderResponse;
 import com.quantx.core.dto.CoreOrderSubmitRequest;
+import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -52,6 +53,9 @@ class OrderControllerTest {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    EntityManager entityManager;
 
     @MockitoBean
     MockCoreOrderClient mockCoreOrderClient;
@@ -97,7 +101,7 @@ class OrderControllerTest {
         verify(mockCoreOrderClient).submitOrder(
                 eq(new CoreOrderSubmitRequest("acc-001", "005930", "BUY", 10, 70_000, "senior_001", null)),
                 anyString());
-        assertThat(orderApprovalRepository.findByOrderId(orderId)).isPresent();
+        assertThat(findSavedApproval(orderId).getStatus()).isEqualTo(OrderStatus.PENDING);
     }
 
     @Test
@@ -115,6 +119,10 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.data.status").value("EXECUTED"))
                 .andExpect(jsonPath("$.data.decidedBy").value("senior_001"))
                 .andExpect(jsonPath("$.data.decisionComment").value("근거 확인"));
+        OrderApproval savedApproval = findSavedApproval(orderId);
+        assertThat(savedApproval.getStatus()).isEqualTo(OrderStatus.EXECUTED);
+        assertThat(savedApproval.getDecidedBy()).isEqualTo("senior_001");
+        assertThat(savedApproval.getDecisionComment()).isEqualTo("근거 확인");
     }
 
     @Test
@@ -196,6 +204,14 @@ class OrderControllerTest {
         orderApprovalRepository.save(new OrderApproval(
                 orderId, null, "acc-001", "005930", "BUY", 10, 70_000, 700_000L, "senior_001", OrderStatus.PENDING));
         return orderId;
+    }
+
+    // 응답만 보면 영속성 컨텍스트에 남은 엔티티를 읽을 수 있어 DB에 실제로 반영됐는지 알 수 없다.
+    // 반영한 뒤 컨텍스트를 비우고 다시 읽는다.
+    private OrderApproval findSavedApproval(String orderId) {
+        entityManager.flush();
+        entityManager.clear();
+        return orderApprovalRepository.findByOrderId(orderId).orElseThrow();
     }
 
     private String seniorToken() {
