@@ -107,6 +107,11 @@ public class OrderApproval extends BaseEntity {
         this.statusCode = OrderStatus.EXPIRED.name();
     }
 
+    // 대사로 맞출 때는 Core의 결과만 옮긴다. 결재자와 결재 시각의 원본은 Core에 있다.
+    public void syncStatusWithCore(OrderStatus coreStatus) {
+        this.statusCode = validateWritableStatus(coreStatus).name();
+    }
+
     private static OrderStatus validateWritableStatus(OrderStatus status) {
         if (status == OrderStatus.UNKNOWN) {
             throw new IllegalArgumentException("UNKNOWN 상태는 저장할 수 없습니다");
