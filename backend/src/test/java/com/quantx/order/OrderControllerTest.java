@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.quantx.auth.JwtProvider;
 import com.quantx.common.ApiException;
 import com.quantx.common.ErrorCode;
+import com.quantx.core.CoreOrderExpiredException;
 import com.quantx.core.MockCoreOrderClient;
 import com.quantx.core.dto.CoreOrderResponse;
 import com.quantx.core.dto.CoreOrderSubmitRequest;
@@ -30,6 +31,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // seed.sql의 senior_001(SENIOR_MANAGER)과 analyst_001(JUNIOR_ANALYST)을 쓴다.
@@ -154,6 +156,28 @@ class OrderControllerTest {
         result.andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("CORE_ORDER_REJECTED"))
                 .andExpect(jsonPath("$.error.message").value("주문 시스템이 거절했습니다: INVALID_TRANSITION"));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("만료된 주문을 승인하면 409를 응답해도 만료 상태는 커밋한다")
+    void 만료_응답_뒤에도_만료_상태가_저장된다() throws Exception {
+        // Given
+        String orderId = savePendingOrder();
+        try {
+            given(mockCoreOrderClient.approveOrder(orderId, "senior_001"))
+                    .willThrow(new CoreOrderExpiredException());
+
+            // When
+            ResultActions result = decide(orderId, "approve", "{}");
+
+            // Then
+            result.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("ORDER_EXPIRED"));
+            assertThat(orderApprovalRepository.findByOrderId(orderId).orElseThrow().getStatus())
+                    .isEqualTo(OrderStatus.EXPIRED);
+        } finally {
+            jdbcTemplate.update("DELETE FROM order_approval WHERE order_id = ?", orderId);
+        }
     }
 
     @Test
