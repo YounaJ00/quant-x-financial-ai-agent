@@ -149,3 +149,44 @@ def test_order_without_idempotency_key_is_rejected(client: TestClient) -> None:
     response = client.post("/core/orders", json=order_body(), headers={"X-System-Key": SYSTEM_KEY})
 
     assert response.status_code == 422
+
+
+def read_order(client: TestClient, order_id: str, headers: dict[str, str]) -> httpx2.Response:
+    return client.get(f"/core/orders/{order_id}", headers=headers)
+
+
+def test_system_key_reads_submitted_order(client: TestClient) -> None:
+    order_id = submit_order(client, order_body()).json()["orderId"]
+
+    response = read_order(client, order_id, {"X-System-Key": SYSTEM_KEY})
+
+    assert response.status_code == 200
+    assert response.json()["orderId"] == order_id
+    assert response.json()["status"] == "PENDING"
+
+
+def test_read_only_key_cannot_read_order(client: TestClient) -> None:
+    order_id = submit_order(client, order_body()).json()["orderId"]
+
+    response = read_order(client, order_id, {"X-Internal-API-Key": READ_KEY})
+
+    assert response.status_code == 403
+
+
+def test_reading_overdue_order_shows_expired(client: TestClient) -> None:
+    order_id = submit_order(client, order_body()).json()["orderId"]
+    with closing(connect()) as connection, connection:
+        connection.execute(
+            "UPDATE mock_orders SET decision_required_by = ? WHERE order_id = ?",
+            ("2000-01-01T00:00:00+00:00", order_id),
+        )
+
+    response = read_order(client, order_id, {"X-System-Key": SYSTEM_KEY})
+
+    assert response.json()["status"] == "EXPIRED"
+
+
+def test_reading_unknown_order_is_not_found(client: TestClient) -> None:
+    response = read_order(client, "ord-unknown", {"X-System-Key": SYSTEM_KEY})
+
+    assert response.status_code == 404

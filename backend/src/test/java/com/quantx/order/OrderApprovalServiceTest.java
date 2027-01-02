@@ -3,7 +3,12 @@ package com.quantx.order;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import com.quantx.core.CoreOrderExpiredException;
 import com.quantx.common.ApiException;
@@ -12,20 +17,22 @@ import com.quantx.core.MockCoreOrderClient;
 import com.quantx.core.dto.CoreOrderResponse;
 import com.quantx.user.UserRepository;
 import com.quantx.user.UserRole;
-import java.lang.reflect.Method;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.transaction.annotation.Transactional;
+import org.mockito.InOrder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class OrderApprovalServiceTest {
 
     private final MockCoreOrderClient mockCoreOrderClient = mock(MockCoreOrderClient.class);
     private final OrderApprovalRepository orderApprovalRepository = mock(OrderApprovalRepository.class);
     private final UserRepository userRepository = mock(UserRepository.class);
-    private final OrderApprovalService service =
-            new OrderApprovalService(mockCoreOrderClient, orderApprovalRepository, userRepository);
+    private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+    private final OrderApprovalService service = new OrderApprovalService(
+            mockCoreOrderClient, orderApprovalRepository, userRepository, new TransactionTemplate(transactionManager));
 
     private OrderApproval pendingApproval;
 
@@ -35,6 +42,7 @@ class OrderApprovalServiceTest {
                 "ord-1", null, "acc-001", "005930", "BUY", 1, 70_000, 70_000L, "senior_001", OrderStatus.PENDING);
         given(userRepository.existsByUserIdAndActiveTrueAndRole("senior_002", UserRole.SENIOR_MANAGER))
                 .willReturn(true);
+        given(orderApprovalRepository.existsByOrderId("ord-1")).willReturn(true);
         given(orderApprovalRepository.findByOrderId("ord-1")).willReturn(Optional.of(pendingApproval));
     }
 
@@ -80,18 +88,47 @@ class OrderApprovalServiceTest {
     }
 
     @Test
-    @DisplayName("만료 예외로 끝나도 만료로 고친 사내 기록이 되돌려지지 않게 트랜잭션을 연다")
-    void 만료_예외는_트랜잭션을_되돌리지_않는다() throws NoSuchMethodException {
+    @DisplayName("Core 승인이 끝난 뒤에만 사내 기록을 고칠 트랜잭션을 연다")
+    void Core_호출이_끝난_뒤에_트랜잭션을_연다() {
         // Given
-        Method approveOrder = OrderApprovalService.class.getMethod("approveOrder", String.class, String.class, String.class);
-        Method rejectOrder = OrderApprovalService.class.getMethod("rejectOrder", String.class, String.class, String.class);
+        CoreOrderResponse executed = new CoreOrderResponse(
+                "ord-1", "acc-001", "005930", "BUY", 1, 70_000, 70_000L, "EXECUTED");
+        given(mockCoreOrderClient.approveOrder("ord-1", "senior_002")).willReturn(executed);
 
         // When
-        Transactional approveTransaction = approveOrder.getAnnotation(Transactional.class);
-        Transactional rejectTransaction = rejectOrder.getAnnotation(Transactional.class);
+        service.approveOrder("senior_002", "ord-1", "승인");
 
         // Then
-        assertThat(approveTransaction.noRollbackFor()).contains(CoreOrderExpiredException.class);
-        assertThat(rejectTransaction.noRollbackFor()).contains(CoreOrderExpiredException.class);
+        InOrder callOrder = inOrder(mockCoreOrderClient, transactionManager);
+        callOrder.verify(mockCoreOrderClient).approveOrder("ord-1", "senior_002");
+        callOrder.verify(transactionManager).getTransaction(any());
+        assertThat(pendingApproval.getStatus()).isEqualTo(OrderStatus.EXECUTED);
+        assertThat(pendingApproval.getDecidedBy()).isEqualTo("senior_002");
+    }
+
+    @Test
+    @DisplayName("사내 결재 건이 없으면 Core에 승인을 보내지 않는다")
+    void 사내_결재_건이_없으면_Core를_부르지_않는다() {
+        // Given
+        given(orderApprovalRepository.existsByOrderId("ord-x")).willReturn(false);
+
+        // When, Then
+        assertThatThrownBy(() -> service.approveOrder("senior_002", "ord-x", "승인"))
+                .extracting(e -> ((ApiException) e).getErrorCode())
+                .isEqualTo(ErrorCode.NOT_FOUND);
+        verify(mockCoreOrderClient, never()).approveOrder(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("사내 결재 건이 없으면 Core에 반려를 보내지 않는다")
+    void 사내_결재_건이_없으면_Core에_반려를_보내지_않는다() {
+        // Given
+        given(orderApprovalRepository.existsByOrderId("ord-x")).willReturn(false);
+
+        // When, Then
+        assertThatThrownBy(() -> service.rejectOrder("senior_002", "ord-x", "근거 부족"))
+                .extracting(e -> ((ApiException) e).getErrorCode())
+                .isEqualTo(ErrorCode.NOT_FOUND);
+        verify(mockCoreOrderClient, never()).rejectOrder(anyString(), anyString(), anyString());
     }
 }

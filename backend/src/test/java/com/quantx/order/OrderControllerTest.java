@@ -14,9 +14,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.quantx.auth.JwtProvider;
 import com.quantx.common.ApiException;
 import com.quantx.common.ErrorCode;
+import com.quantx.core.CoreOrderExpiredException;
 import com.quantx.core.MockCoreOrderClient;
 import com.quantx.core.dto.CoreOrderResponse;
 import com.quantx.core.dto.CoreOrderSubmitRequest;
+import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +31,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // seed.sql의 senior_001(SENIOR_MANAGER)과 analyst_001(JUNIOR_ANALYST)을 쓴다.
@@ -52,6 +55,9 @@ class OrderControllerTest {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    EntityManager entityManager;
 
     @MockitoBean
     MockCoreOrderClient mockCoreOrderClient;
@@ -97,7 +103,7 @@ class OrderControllerTest {
         verify(mockCoreOrderClient).submitOrder(
                 eq(new CoreOrderSubmitRequest("acc-001", "005930", "BUY", 10, 70_000, "senior_001", null)),
                 anyString());
-        assertThat(orderApprovalRepository.findByOrderId(orderId)).isPresent();
+        assertThat(findSavedApproval(orderId).getStatus()).isEqualTo(OrderStatus.PENDING);
     }
 
     @Test
@@ -115,6 +121,10 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.data.status").value("EXECUTED"))
                 .andExpect(jsonPath("$.data.decidedBy").value("senior_001"))
                 .andExpect(jsonPath("$.data.decisionComment").value("근거 확인"));
+        OrderApproval savedApproval = findSavedApproval(orderId);
+        assertThat(savedApproval.getStatus()).isEqualTo(OrderStatus.EXECUTED);
+        assertThat(savedApproval.getDecidedBy()).isEqualTo("senior_001");
+        assertThat(savedApproval.getDecisionComment()).isEqualTo("근거 확인");
     }
 
     @Test
@@ -146,6 +156,28 @@ class OrderControllerTest {
         result.andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("CORE_ORDER_REJECTED"))
                 .andExpect(jsonPath("$.error.message").value("주문 시스템이 거절했습니다: INVALID_TRANSITION"));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("만료된 주문을 승인하면 409를 응답해도 만료 상태는 커밋한다")
+    void 만료_응답_뒤에도_만료_상태가_저장된다() throws Exception {
+        // Given
+        String orderId = savePendingOrder();
+        try {
+            given(mockCoreOrderClient.approveOrder(orderId, "senior_001"))
+                    .willThrow(new CoreOrderExpiredException());
+
+            // When
+            ResultActions result = decide(orderId, "approve", "{}");
+
+            // Then
+            result.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("ORDER_EXPIRED"));
+            assertThat(orderApprovalRepository.findByOrderId(orderId).orElseThrow().getStatus())
+                    .isEqualTo(OrderStatus.EXPIRED);
+        } finally {
+            jdbcTemplate.update("DELETE FROM order_approval WHERE order_id = ?", orderId);
+        }
     }
 
     @Test
@@ -196,6 +228,14 @@ class OrderControllerTest {
         orderApprovalRepository.save(new OrderApproval(
                 orderId, null, "acc-001", "005930", "BUY", 10, 70_000, 700_000L, "senior_001", OrderStatus.PENDING));
         return orderId;
+    }
+
+    // 응답만 보면 영속성 컨텍스트에 남은 엔티티를 읽을 수 있어 DB에 실제로 반영됐는지 알 수 없다.
+    // 반영한 뒤 컨텍스트를 비우고 다시 읽는다.
+    private OrderApproval findSavedApproval(String orderId) {
+        entityManager.flush();
+        entityManager.clear();
+        return orderApprovalRepository.findByOrderId(orderId).orElseThrow();
     }
 
     private String seniorToken() {

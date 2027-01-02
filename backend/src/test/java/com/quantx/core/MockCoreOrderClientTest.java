@@ -134,4 +134,34 @@ class MockCoreOrderClientTest {
                 .extracting(e -> ((ApiException) e).getErrorCode())
                 .isEqualTo(ErrorCode.CORE_UNAVAILABLE);
     }
+
+    @Test
+    @DisplayName("주문 조회는 GET으로 Core의 현재 상태를 읽어 온다")
+    void 주문_조회는_Core의_현재_상태를_읽는다() {
+        // Given
+        mockCoreServer.expect(requestTo("http://mock-core/core/orders/ord-1"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(PENDING_ORDER_JSON, MediaType.APPLICATION_JSON));
+
+        // When
+        CoreOrderResponse order = client.readOrder("ord-1");
+
+        // Then
+        assertThat(order.status()).isEqualTo("PENDING");
+        mockCoreServer.verify();
+    }
+
+    @Test
+    @DisplayName("조회할 주문이 Core에 없으면 NOT_FOUND로 알린다")
+    void 조회할_주문이_없으면_NOT_FOUND다() {
+        // Given
+        mockCoreServer.expect(requestTo("http://mock-core/core/orders/ord-x"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        // When, Then
+        assertThatThrownBy(() -> client.readOrder("ord-x"))
+                .hasMessage("주문을 찾지 못했습니다")
+                .extracting(e -> ((ApiException) e).getErrorCode())
+                .isEqualTo(ErrorCode.NOT_FOUND);
+    }
 }

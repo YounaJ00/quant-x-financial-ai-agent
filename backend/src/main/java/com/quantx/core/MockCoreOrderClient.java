@@ -17,7 +17,7 @@ import org.springframework.web.client.RestClientResponseException;
 
 /**
  * 결재를 마친 주문만 Mock Core에 반영하는 클라이언트다.
- * 접수·승인·반려 세 가지만 열어 두고, 사용자 요청을 그대로 넘기는 통로로 쓰지 않는다.
+ * 접수·승인·반려와 대사용 주문 조회만 열어 두고, 사용자 요청을 그대로 넘기는 통로로 쓰지 않는다.
  */
 @Slf4j
 @Component
@@ -51,6 +51,13 @@ public class MockCoreOrderClient {
         return callMockCore(ORDER_NOT_FOUND_MESSAGE, () -> mockCoreRestClient.post()
                 .uri("/core/orders/{orderId}/reject", orderId)
                 .body(Map.of("decidedBy", decidedBy, "reason", reason))
+                .retrieve()
+                .body(CoreOrderResponse.class));
+    }
+
+    public CoreOrderResponse readOrder(String orderId) {
+        return callMockCore(ORDER_NOT_FOUND_MESSAGE, () -> mockCoreRestClient.get()
+                .uri("/core/orders/{orderId}", orderId)
                 .retrieve()
                 .body(CoreOrderResponse.class));
     }

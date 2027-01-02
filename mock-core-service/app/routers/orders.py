@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from app.auth import require_system_key
 from app.db import get_connection
 from app.order_decisions import approve_order, reject_order
-from app.order_service import OrderConflictError, create_order
+from app.order_service import OrderConflictError, create_order, read_order
 from app.order_status import InvalidTransitionError
 from app.schemas import (
     OrderApprovalRequest,
@@ -39,6 +39,13 @@ def submit_order(
     if order.is_duplicate:
         response.status_code = status.HTTP_200_OK
     return order
+
+
+@router.get("/{order_id}", dependencies=[Depends(require_system_key)])
+def read(order_id: str, connection: DbConnection) -> OrderResponse:
+    # Agent 권한 매트릭스에 주문을 읽는 scope가 없어 조회 키로는 열지 않는다.
+    # 사내 결재 기록과 맞춰 보는 Spring Boot만 읽는다.
+    return read_order(connection, order_id)
 
 
 @router.post("/{order_id}/approve", dependencies=[Depends(require_system_key)])
