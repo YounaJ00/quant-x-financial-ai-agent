@@ -142,6 +142,13 @@ def insert_pending_order(
     return order_id
 
 
+def read_order(connection: sqlite3.Connection, order_id: str) -> OrderResponse:
+    # 대사는 이 응답을 정답으로 삼아 사내 기록을 고친다. 시한이 지난 주문을 PENDING으로
+    # 돌려주면 대사가 만료를 놓치므로 읽기 전에도 만료를 반영한다.
+    expire_overdue_orders(connection)
+    return to_order_response(find_order(connection, order_id))
+
+
 def find_order_by_idempotency_key(
     connection: sqlite3.Connection, idempotency_key: str
 ) -> sqlite3.Row | None:
