@@ -8,5 +8,7 @@ public interface OrderApprovalRepository extends JpaRepository<OrderApproval, Lo
 
     Optional<OrderApproval> findByOrderId(String orderId);
 
+    boolean existsByOrderId(String orderId);
+
     List<OrderApproval> findByStatusCode(String statusCode);
 }
